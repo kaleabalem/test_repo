@@ -139,6 +139,44 @@ async function main() {
   }
   check("anon cannot upload", anonUploadBlocked);
 
+  // 5b. Files in transit: a user may delete only their own staged uploads. Filed documents stay principal-only.
+  const staffEmail = "staff-check@zema.example";
+  await admin.from("allowed_emails").upsert({ email: staffEmail, role: "staff", full_name: "Staff Check" });
+  const staffPassword = "Local-test-" + Math.random().toString(36).slice(2, 10) + "B2!";
+  const known = (await admin.auth.admin.listUsers()).data.users.find((u) => u.email === staffEmail);
+  if (known) await admin.auth.admin.updateUserById(known.id, { password: staffPassword });
+  const staffId = known?.id ?? (await admin.auth.admin.createUser({ email: staffEmail, password: staffPassword, email_confirm: true })).data.user?.id;
+  await admin.from("users").update({ is_active: true }).eq("id", staffId ?? "");
+  const staffClient = createClient(URL, PUB, { auth: { persistSession: false, autoRefreshToken: false } });
+  const staffSignIn = await staffClient.auth.signInWithPassword({ email: staffEmail, password: staffPassword });
+  check("staff sign-in works", !staffSignIn.error && Boolean(staffId), staffSignIn.error?.message);
+  const staffStore = new SupabaseStore(staffClient);
+
+  const ownStaged = `incoming/${staffId}/${crypto.randomUUID()}/statement.txt`;
+  await staffStore.putFile(ownStaged, bytes, "text/plain");
+  const stagedThere = (await staffStore.getFile(ownStaged)) !== null;
+  await staffStore.removeFile(ownStaged);
+  check("staff can stage a file and remove their own staged copy", stagedThere && (await store.getFile(ownStaged)) === null);
+
+  const principalStaged = `incoming/${uid}/${crypto.randomUUID()}/statement.txt`;
+  await store.putFile(principalStaged, bytes, "text/plain");
+  await staffStore.removeFile(principalStaged).catch(() => undefined);
+  check("staff cannot remove another user's staged file", (await store.getFile(principalStaged)) !== null);
+  await store.removeFile(principalStaged);
+  check("the owner can remove it", (await store.getFile(principalStaged)) === null);
+
+  await staffStore.removeFile(path).catch(() => undefined);
+  check("staff cannot delete a filed document", (await store.getFile(path)) !== null);
+
+  const usage = await admin
+    .from("llm_usage")
+    .insert({ task: "system_check", model: "check", input_tokens: 1, output_tokens: 1 })
+    .select("id")
+    .maybeSingle();
+  check("usage accepts the system check task", !usage.error, usage.error?.message);
+  if (usage.data?.id) await admin.from("llm_usage").delete().eq("id", usage.data.id);
+  await admin.from("users").update({ is_active: false }).eq("id", staffId ?? "");
+
   // 6. Database rules (guardrails as constraints)
   const aps = await store.list("account_periods", { where: { entity_id: entities.map((e) => e.id) } });
   const withVariance = aps.find((a) => (a.unexplained_cents ?? 0) !== 0);

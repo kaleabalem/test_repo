@@ -70,6 +70,8 @@ npx supabase db push
 
 If you pushed an earlier version of this repository before, run `npx supabase db push` again: it applies only the migrations that are new.
 
+No terminal? The same result without one: in the Supabase dashboard open SQL Editor and, for each of the five files in `supabase/migrations/` in name order, paste the whole file into a new query and click Run. Each should finish with "Success. No rows returned". Run each file once.
+
 Do not load `supabase/seed.sql` into production. It is the fictional demo dataset, used by `npx supabase db reset` for local testing only.
 
 ### 3.3 Sign-in settings
