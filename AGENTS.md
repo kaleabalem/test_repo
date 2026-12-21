@@ -56,3 +56,17 @@ Internal web app for a CPA practice: QBO bank and card reconciliations, hold tri
 - `StatusPill` (close status), `ConfidenceBadge` from `status-pill.tsx`. `Money` (mono, tabular, parentheses; `variance` prop colors zero emerald and non-zero coral) and `Mask` from `money.tsx`.
 - Figures always use the `num` class (JetBrains Mono, tabular). Cards use `card-surface`. Keyboard hints use `kbd`.
 - Pages are server components that load data and pass plain props to small client components. Layout is responsive: tables scroll horizontally inside their card on mobile.
+
+## Database rules the code must satisfy
+
+Postgres enforces these (the demo store does not, so follow them in code):
+
+- `account_periods`: `recon_status = 'verified'` only when `unexplained_cents` is 0.
+- `hold_items`: status `approved`, `batched` or `posted` requires `decided_category` and `decided_by` (set `decided_memo` and `decided_at` too). `payee_only` evidence is never `high` confidence. `none` evidence is always `low`. One hold per `statement_line_id`.
+- `qbo_action_batches`: any status other than `draft` requires `approved_by` and `approved_at`.
+- `open_questions`: `audience = 'internal'` rows never get `first_sent_at` or `times_sent > 0`.
+- `show_settlements`: status `matched` requires `variance_cents = 0`.
+- `proposed_adjustments`: any status other than `proposed` requires `decided_by` (set `decided_at` too).
+- `financial_packages`: status `sent` requires `approved_by` and `sent_at`. One package per client, entity (or combined) and period.
+- `documents`: unique per `(entity_id, sha256)`. `coa_accounts`: unique per `(entity_id, name)`.
+- `audit_logs` and `email_logs` are append-only.
