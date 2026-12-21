@@ -78,13 +78,15 @@ In the Supabase dashboard, under Authentication:
 
 1. Sign In / Providers: turn off "Allow new users to sign up". Keep Email enabled. (The database also blocks any sign-up that is not on the allowlist, so this is a second lock.)
 2. URL Configuration: set Site URL to your production address (for example `https://close.yourfirm.com`) and add `https://close.yourfirm.com/auth/confirm` to Redirect URLs.
-3. Emails, Magic Link template: the sign-in page asks for a 6-digit code, so the template must include the code. Use a body such as:
+3. Emails, Magic Link template (recommended): put the 6-digit code in the email, so a person can sign in on any device by typing it. Use a body such as:
 
    ```html
    <p>Your ZEMA Close sign-in code is <strong>{{ .Token }}</strong></p>
    <p>Or open this link on the same device:
    <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email">Sign in</a></p>
    ```
+
+   If you leave Supabase's standard template in place, sign-in still works: the email carries a link instead of a code, and the link signs the person in when it is opened in the same browser that asked for it. The Password tab works either way.
 
 4. For production volume, connect your own SMTP sender under Authentication, Emails, SMTP Settings (Resend works). The built-in Supabase sender is rate limited.
 
@@ -172,7 +174,7 @@ To invite someone:
    values ('teammate@yourfirm.com', 'staff', 'Teammate Name');
    ```
 
-2. In Supabase, Authentication, Users, choose Add user, Send invitation (or Create new user with Auto Confirm).
+2. In Supabase, Authentication, Users, choose Add user, Send invitation (or Create new user with Auto Confirm). The invitation link signs them in. After that they sign in from the Email code tab, with the code or link in the email, so they never need a password.
 
 To remove someone, deactivate the profile and remove the allowlist row. Access stops immediately because every policy checks the active flag:
 
@@ -228,7 +230,9 @@ After verification the app stores a fingerprint of the reconciled register and a
 | --- | --- |
 | The site shows "ZEMA Close is not configured yet" | Supabase variables are missing in Vercel. Add them and redeploy. |
 | "That did not work" at sign-in | The email is not on the allowlist, the user was not created in Supabase Auth, or the profile is inactive. See sections 3.4 and 8. |
-| No sign-in code arrives | The Magic Link template has no `{{ .Token }}`, or the built-in sender is rate limited. See section 3.3. |
+| The sign-in email has a link but no code | The Magic Link template has no `{{ .Token }}`. Open the link in the same browser that asked for it, or add the code to the template. See section 3.3. |
+| "That sign-in link has expired" | The link was already used, is over an hour old, or was opened in a different browser or device than the one that asked for it. Request a new one. Check that Site URL in Supabase is your production address. |
+| No sign-in email arrives | The address is not invited (the page shows the same message either way), or the built-in Supabase sender is rate limited. See sections 3.3 and 8. |
 | PDF statement stays "pending" | No Claude API key. Add `ANTHROPIC_API_KEY`, or upload the bank's CSV, or enter the statement balances by hand in the Vault. |
 | An upload is refused as too large | The limit is 20 MB per file. The browser sends each file straight to private storage, so Vercel's request size limit does not apply. Split a larger PDF, export a shorter date range, or upload the bank's CSV. Demo mode sends files through the app: 4 MB on Vercel, 10 MB elsewhere. |
 | A file over 4 MB "could not be sent to storage" | The browser could not reach Supabase Storage with your session. Sign out and in again. If it persists, run `npx supabase db push` to make sure all five migrations are applied, and check that `NEXT_PUBLIC_SUPABASE_URL` and the publishable key are set for the Production environment. |

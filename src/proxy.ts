@@ -49,6 +49,19 @@ export async function proxy(request: NextRequest) {
   if (path === "/setup") return NextResponse.redirect(new URL("/", request.url));
   if (!signedIn && !isOpen(path)) {
     if (path.startsWith("/api/")) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+    // A sign-in link from Supabase's standard email lands on the site address with ?code=...
+    // when the redirect address was not allowed. Hand it to the route that finishes the sign-in.
+    const params = request.nextUrl.searchParams;
+    const code = params.get("code");
+    if (code) {
+      const confirm = new URL("/auth/confirm", request.url);
+      confirm.searchParams.set("code", code);
+      if (path !== "/") confirm.searchParams.set("next", path);
+      return NextResponse.redirect(confirm);
+    }
+    if (params.has("error_code") || params.has("error_description")) {
+      return NextResponse.redirect(new URL("/login?error=link", request.url));
+    }
     const url = new URL("/login", request.url);
     if (path !== "/") url.searchParams.set("next", path);
     return NextResponse.redirect(url);

@@ -25,7 +25,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <p className="mt-1 text-sm text-muted-foreground">
             Access is limited to invited Zema Finance staff. There is no public sign-up.
           </p>
-          <LoginForm next={safeNext} initialError={error === "link" ? "That sign-in link has expired. Request a new code." : null} />
+          <LoginForm next={safeNext} initialError={error === "link" ? "That sign-in link has expired, was already used, or was opened in a different browser. Request a new one." : null} />
         </div>
         <p className="mt-4 text-center text-xs text-muted-foreground">
           Client financial data. Sign out when you finish on a shared device.
