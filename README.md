@@ -14,7 +14,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. With no configuration the app starts in demo mode with fictional seeded data: a touring artist with an operating LLC, a touring LLC and an excluded trust, plus two smaller clients. Ten months are closed and the current close month is in progress, with holds, a missing feed line, a show settlement variance, a Claude for Chrome batch and open client questions.
+Open http://localhost:3000. With no configuration the app starts in demo mode with fictional seeded data: a touring artist with an operating LLC, a touring LLC, a studio LLC and an excluded foundation, plus two smaller clients. Ten months are closed and the current close month is in progress, with holds, a missing feed line, a show settlement variance, a Claude for Chrome batch and open client questions.
 
 Sample files to upload are in `samples/`.
 
