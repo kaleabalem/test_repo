@@ -204,8 +204,10 @@
   }
 }
 
-@layer utilities {
-  /* Financial figures: monospace, tabular, never wrapped. */
+/* In the components layer, so any Tailwind utility on the same element wins
+   (for example "num whitespace-normal" for a long mono line that must wrap). */
+@layer components {
+  /* Financial figures: monospace, tabular, not wrapped unless asked. */
   .num {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums lining-nums;

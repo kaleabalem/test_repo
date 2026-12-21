@@ -53,12 +53,12 @@ export function OpenItemsView({
 
   return (
     <Tabs value={tab} onValueChange={change} className="gap-4">
-      <TabsList className="h-9">
-        <TabsTrigger value="client" className="px-3" data-tab="client">
+      <TabsList className="h-9 max-w-full">
+        <TabsTrigger value="client" className="px-2 sm:px-3" data-tab="client">
           <MessageSquareText /> Client-Facing
           <span className="num rounded-full bg-foreground/10 px-1.5 text-[11px]">{clientCount}</span>
         </TabsTrigger>
-        <TabsTrigger value="internal" className="px-3" data-tab="internal">
+        <TabsTrigger value="internal" className="px-2 sm:px-3" data-tab="internal">
           <Lock /> Internal CPA Notes
           <span className="num rounded-full bg-foreground/10 px-1.5 text-[11px]">{internalCount}</span>
         </TabsTrigger>
