@@ -1,36 +1,78 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ZEMA Close
 
-## Getting Started
+Internal web app for a CPA and music business management practice: QuickBooks Online bank and card reconciliations, transaction categorization, client open items and monthly close packages. It works alongside Claude for Chrome (which performs the clicks inside QBO) and the Claude API (which reads documents and drafts suggestions).
 
-First, run the development server:
+- Product spec: [docs/SPEC.md](docs/SPEC.md)
+- Why it is built this way, and the original ideas: [DESIGN_DECISIONS.md](DESIGN_DECISIONS.md)
+- Going live on Vercel and Supabase, and using the Runner with Claude for Chrome: [DEPLOY.md](DEPLOY.md)
+- Conventions for anyone (or any agent) changing the code: [AGENTS.md](AGENTS.md)
+
+## Run it now
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000. With no configuration the app starts in demo mode with fictional seeded data: a touring artist with an operating LLC, a touring LLC and an excluded trust, plus two smaller clients. Ten months are closed and the current close month is in progress, with holds, a missing feed line, a show settlement variance, a Claude for Chrome batch and open client questions.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Sample files to upload are in `samples/`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## The monthly loop
 
-## Learn More
+| Step | Page | What happens |
+| --- | --- | --- |
+| 1 | Document Vault | Upload statements (PDF or CSV) and QBO exports. Duplicates are rejected by SHA-256. |
+| 2 | Tie-Out | Statement versus QBO, side by side. The proof strip shows the difference, what explains it, and what does not. |
+| 3 | Hold Queue | Classify and approve held lines, save standing rules, route questions to the client or to internal notes. `J` `K` move, `A` approve, `R` rule, `Q` question. |
+| 4 | Runner | Approved lines become batches of 5 to 10. Copy the prompt into Claude for Chrome, paste its run report back, verify. Then the reconciliation card: finish only at $0.00 difference. |
+| 5 | Open Items | Client-facing questions and internal notes, strictly separate. Export to Excel, email after approval, import the answers. |
+| 6 | Packages | P&L, balance sheet, project P&L, cash summary, commentary. Preview, then Approve and Send. |
 
-To learn more about Next.js, take a look at the following resources:
+Around the loop: Today (what is blocking each close), Close Tracker (clients, entities and accounts by month), Calendar, Standing Rules, Touring (settlements, withholding, label advances, intercompany, loans), Adjustments, Drafts, Audit Log, Clients, Settings.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Guardrails
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. Every row belongs to one entity. Entities are never mixed.
+2. Nothing posts to QBO, deletes source data, changes bank rules or emails a client without an explicit click by the signed-in CPA. The app never calls QBO.
+3. Variances are shown to the cent. Nothing is netted or plugged. Every number cites its source.
+4. No category without support. Payee-only is `Low Confidence (Payee Only)`. No support is `Unclassified / Hold` plus a drafted question.
+5. Only last-4 identifiers are stored or shown.
+6. Workbooks use Arial with negatives in parentheses. No em dashes in generated text.
+7. Per-entity QBO conventions and the memo format `EVENT | BUCKET | PAYEE | DETAIL || bank text`.
 
-## Deploy on Vercel
+## Layout
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```
+docs/SPEC.md              product spec
+supabase/migrations/      schema, row-level security, private storage
+supabase/seed.sql         fictional demo data for local Postgres (generated)
+samples/                  sample statement and QBO export files
+src/app/(app)/            signed-in pages, one folder per module
+src/app/api/              upload, downloads, exports, jobs, scheduled digest
+src/components/app/       shared UI kit (pills, money, page header, shell)
+src/components/ui/        shadcn/ui components
+src/lib/engine/           pure logic with unit tests (matching, rules, close status, music math)
+src/lib/services/         server-side operations that read and write the store
+src/lib/llm/              Claude API client, prompts and tasks
+src/lib/db/               typed store with Supabase and demo backends
+src/lib/seed/             the demo dataset
+src/proxy.ts              sign-in gate for every request
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start locally (demo mode unless Supabase variables are set) |
+| `npm run build` | Production build |
+| `npm run typecheck` | TypeScript, strict |
+| `npm run lint` | ESLint |
+| `npm test` | Unit tests |
+| `npm run samples` | Regenerate the sample upload files |
+| `npm run seed:sql` | Regenerate `supabase/seed.sql` from the demo dataset |
+| `npm run db:reset` | Rebuild the local Supabase database from migrations and seed |
+
+## Configuration
+
+Copy `.env.example` to `.env.local`. Every variable is explained there and in [DEPLOY.md](DEPLOY.md). Without a Claude API key the app runs on its rules engine. Without an email key, sends are recorded as simulated.
