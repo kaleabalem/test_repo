@@ -75,10 +75,24 @@ function validate(v: SettingsInput): Errors {
 }
 
 /** Practice-wide settings. Read-only for anyone but the principal. */
-export function SettingsForm({ settings, canEdit }: { settings: AppSettings; canEdit: boolean }) {
+export function SettingsForm({
+  settings,
+  canEdit,
+  suggestedDigestEmail,
+}: {
+  settings: AppSettings;
+  canEdit: boolean;
+  /** The principal's own sign-in address, offered while a new practice has a digest schedule and no address. */
+  suggestedDigestEmail?: string;
+}) {
   const { pending, run } = useAction();
   const [saved, setSaved] = useState<SettingsInput>(() => initial(settings));
-  const [v, setV] = useState<SettingsInput>(saved);
+  // Offered, not stored: the form shows unsaved changes until the principal saves.
+  const [v, setV] = useState<SettingsInput>(() =>
+    canEdit && suggestedDigestEmail && !saved.digest_email && saved.digest_frequency !== "off"
+      ? { ...saved, digest_email: suggestedDigestEmail }
+      : saved,
+  );
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -152,7 +166,13 @@ export function SettingsForm({ settings, canEdit }: { settings: AppSettings; can
           error={shown.digest_email}
           autoComplete="off"
           placeholder="you@yourpractice.com"
-          hint={v.digest_frequency === "off" ? "Not used while the digest is off." : "One address at the practice."}
+          hint={
+            v.digest_frequency === "off"
+              ? "Not used while the digest is off."
+              : !saved.digest_email && suggestedDigestEmail && v.digest_email === suggestedDigestEmail
+                ? "Filled in from your sign-in address. Save to keep it."
+                : "One address at the practice."
+          }
           onChange={(x) => set("digest_email", x)}
         />
         <SelectField

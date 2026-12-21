@@ -81,7 +81,7 @@ export default async function SettingsPage() {
 
       <div className="space-y-6">
         <Section title="Practice" description="These apply to every client.">
-          <SettingsForm settings={settings} canEdit={canEdit} />
+          <SettingsForm settings={settings} canEdit={canEdit} suggestedDigestEmail={canEdit ? user.email : undefined} />
         </Section>
 
         <div className="grid items-start gap-6 xl:grid-cols-2">

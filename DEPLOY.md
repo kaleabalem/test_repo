@@ -60,17 +60,18 @@ npx supabase link --project-ref YOUR_PROJECT_REF
 npx supabase db push
 ```
 
-`db push` applies the five migrations in `supabase/migrations/`:
+`db push` applies the six migrations in `supabase/migrations/`. All six are needed:
 
 - `..._schema.sql`: all tables and the database rules (for example, a reconciliation can only be marked verified at $0.00 unexplained).
 - `..._rls.sql`: row-level security. Anonymous visitors get nothing. Signed-in users get access only if they are active and on the allowlist. Audit and email logs are append-only.
 - `..._storage.sql`: the private `documents` bucket and its policies.
 - `..._staged_uploads.sql`: lets each user remove only their own files in transit (the `incoming/` folder uploads pass through). Deleting a filed document stays principal-only.
 - `..._system_check.sql`: lets the system check record its test calls and test email under their own names.
+- `..._single_settings_strict_verified.sql`: keeps the practice settings to one row, and refuses to mark a month verified when its tie-out was never run.
 
 If you pushed an earlier version of this repository before, run `npx supabase db push` again: it applies only the migrations that are new.
 
-No terminal? The same result without one: in the Supabase dashboard open SQL Editor and, for each of the five files in `supabase/migrations/` in name order, paste the whole file into a new query and click Run. Each should finish with "Success. No rows returned". Run each file once. If you set the database up this way, apply any later migration the same way, not with `db push`, which keeps its own record of what it has applied.
+No terminal? The same result without one: in the Supabase dashboard open SQL Editor and, for each of the six files in `supabase/migrations/` in name order, paste the whole file into a new query and click Run. Each should finish with "Success. No rows returned". Run each file once. If you set the database up this way, apply any later migration the same way, not with `db push`, which keeps its own record of what it has applied.
 
 Do not load `supabase/seed.sql` into production. It is the fictional demo dataset, used by `npx supabase db reset` for local testing only.
 
@@ -158,7 +159,7 @@ If the Supabase variables are missing, the deployment fails closed: it shows a s
 ## 7. First sign-in checklist
 
 1. Sign in. The dashboard is empty because production starts with no clients.
-2. Settings: confirm practice name, timezone, digest address and frequency, and save.
+2. Settings: confirm practice name, timezone, digest address and frequency, and save. The first time, the digest address is filled in from your sign-in address: change it if the digest should go somewhere else.
 3. Settings, System check: click Run checks. It makes one live test of the database, file storage, both Claude models, the email provider and the digest schedule on this deployment, and says in plain words what is working, what is skipped and what to fix. Then click Send test email: one short message goes to your digest address and nowhere else. Both are recorded in the audit log. Run it again any time you change a key.
 4. Clients: add a client, its entities (set QBO company name, basis, posting rules, and mark any Excluded / Non-LLC entity), and each bank and card account with its last 4 digits and statement close day. Only the last 4 digits are ever stored.
 5. Document Vault: for each entity upload the QBO Account List (this loads the chart of accounts), then for each account and month the bank or card statement and the QBO register export (Transaction Detail by Account). For a register, enter the feed cutoff date (the date through which QBO's register is complete) or leave it blank to use the latest date in the export. For the monthly package, upload the QBO Profit and Loss and Balance Sheet exports for the month.
@@ -237,7 +238,7 @@ After verification the app stores a fingerprint of the reconciled register and a
 | No sign-in email arrives | The address is not invited (the page shows the same message either way), or the built-in Supabase sender is rate limited. See sections 3.3 and 8. |
 | PDF statement stays "pending" | No Claude API key. Add `ANTHROPIC_API_KEY`, or upload the bank's CSV, or enter the statement balances by hand in the Vault. |
 | An upload is refused as too large | The limit is 20 MB per file. The browser sends each file straight to private storage, so Vercel's request size limit does not apply. Split a larger PDF, export a shorter date range, or upload the bank's CSV. Demo mode sends files through the app: 4 MB on Vercel, 10 MB elsewhere. |
-| A file over 4 MB "could not be sent to storage" | The browser could not reach Supabase Storage with your session. Sign out and in again. If it persists, run `npx supabase db push` to make sure all five migrations are applied, and check that `NEXT_PUBLIC_SUPABASE_URL` and the publishable key are set for the Production environment. |
+| A file over 4 MB "could not be sent to storage" | The browser could not reach Supabase Storage with your session. Sign out and in again. If it persists, run `npx supabase db push` to make sure all six migrations are applied, and check that `NEXT_PUBLIC_SUPABASE_URL` and the publishable key are set for the Production environment. |
 | Not sure whether Claude, email or storage is working | Settings, System check, Run checks. Each line says what was tested and what to fix. |
 | Emails show as "simulated" | `RESEND_API_KEY` or `EMAIL_FROM` is missing, or the sending domain is not verified in Resend. |
 | Digest never arrives | Check `CRON_SECRET` is set, the digest frequency in Settings is not Off, and a digest address is entered. The Vercel project's Cron Jobs tab shows each run. |
