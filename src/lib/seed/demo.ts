@@ -1929,9 +1929,9 @@ export function buildDemoDataset(today: ISODate = todayISO()): Dataset {
   log(10, 15, "tieout.run", "account_period", `Ran tie-out for MV Music Operating Checking ...4471, ${periodLabel(P)}: fully explained, 19 holds created`, music, mv.id, mChk.ap.id);
   log(9, 15, "tieout.run", "account_period", `Ran tie-out for MV Main Checking ...1476, ${periodLabel(P)}: ${formatUsd(c(250))} unexplained`, touring, mv.id, tChk.ap.id);
   log(9, 16, "email.send", "question_export", `Approved and sent open items to Marlowe Vance (4 items)`, music, mv.id, exportId);
-  log(9, 11, "recon.verify", "account_period", `Verified Larkspur Business Checking ...6034 reconciled at $0.00 in QBO`, lark, ld.id, lChk.ap.id);
-  log(8, 11, "recon.verify", "account_period", `Verified MV Music Reserve Savings ...9902 reconciled at $0.00 in QBO`, music, mv.id, mSav.ap.id);
-  log(7, 11, "recon.verify", "account_period", `Verified Slow Tide Studio Checking ...3108 reconciled at $0.00 in QBO`, studio, mv.id, sChk.ap.id);
+  log(9, 11, "recon.status", "account_period", `Verified Larkspur Business Checking ...6034 reconciled at $0.00 in QBO`, lark, ld.id, lChk.ap.id);
+  log(8, 11, "recon.status", "account_period", `Verified MV Music Reserve Savings ...9902 reconciled at $0.00 in QBO`, music, mv.id, mSav.ap.id);
+  log(7, 11, "recon.status", "account_period", `Verified Slow Tide Studio Checking ...3108 reconciled at $0.00 in QBO`, studio, mv.id, sChk.ap.id);
   log(6, 9, "question.import", "open_question", `Imported client answers from MV_Open-Items_${P}.xlsx: 1 answer mapped to 4 holds`, music, mv.id, q3.id);
   log(5, 16, "hold.approve", "hold_item", `Approved 13 holds on MV Music Business Card ...2055`, music, mv.id);
   log(4, 17, "batch.approve", "qbo_action_batch", `Approved 2 Claude for Chrome batches for MV Music Business Card ...2055`, music, mv.id);
