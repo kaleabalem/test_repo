@@ -157,7 +157,7 @@ export default async function BatchRunnerPage({ params }: { params: Promise<{ ba
           <Callout tone="ok" icon={<ShieldCheck />} title="Verified in QBO">
             {batch.verified_by ? `By ${batch.verified_by}` : "Verified"}
             {batch.verified_at ? `, ${stamp(batch.verified_at)}` : ""}. {batch.verification_note}
-            {doc ? <span className="mt-1 block text-xs">Screenshot on file: {doc.file_name}</span> : null}
+            {doc ? <span className="mt-1 block text-xs">Screenshot on file: <a href={`/api/documents/${doc.id}`} className="underline underline-offset-2">{doc.file_name}</a></span> : null}
           </Callout>
         ) : null}
         {batch.status === "failed" ? (

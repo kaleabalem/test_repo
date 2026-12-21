@@ -506,7 +506,7 @@ function ReconCard({
           <Callout tone="ok" icon={<ShieldCheck />} title="Verified in QBO at $0.00 difference">
             {ap.recon_verified_by ? `By ${ap.recon_verified_by}` : "Verified"}
             {ap.recon_verified_at ? ` on ${stamp(ap.recon_verified_at)}` : ""}.{ap.recon_note ? ` ${ap.recon_note}` : ""}
-            {doc ? <span className="mt-1 block text-xs">Screenshot on file: {doc.file_name}</span> : null}
+            {doc ? <span className="mt-1 block text-xs">Screenshot on file: <a href={`/api/documents/${doc.id}`} className="underline underline-offset-2">{doc.file_name}</a></span> : null}
           </Callout>
         ) : (
           <>
@@ -520,7 +520,7 @@ function ReconCard({
               note={ap.recon_note}
               noteIsDifference={isReconDifferenceNote(ap.recon_note)}
             />
-            {doc ? <p className="mt-2 text-xs text-muted-foreground">Screenshot on file: {doc.file_name}</p> : null}
+            {doc ? <p className="mt-2 text-xs text-muted-foreground">Screenshot on file: <a href={`/api/documents/${doc.id}`} className="underline underline-offset-2">{doc.file_name}</a></p> : null}
           </>
         )}
       </div>
