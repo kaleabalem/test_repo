@@ -47,11 +47,11 @@ It turns emerald only when Unexplained is exactly $0.00. Otherwise it is coral a
 
 **Where:** Document Vault (every QBO register upload), Tie-Out page ("Check closed months for changes") and hygiene alerts.
 
-**What:** When a reconciliation is verified, the app stores a fingerprint of that month's QBO register. The fingerprint covers each row's reference, date, amount and category. Every register upload recomputes it for the entity's verified months, and the same check can be run by hand from Tie-Out. If a month differs, a critical alert names the account and month, says when it was verified, and gives the row count and net amount then and now.
+**What:** When a reconciliation is verified, the app stores a fingerprint of that month's QBO register and a snapshot of its rows. The fingerprint covers each row's reference, date, amount and category. Every register upload recomputes it for the entity's verified months, and the same check can be run by hand from Tie-Out. If a month differs, a critical alert names the account and month, says when it was verified, and gives the row count and net amount then and now. It then lists what changed, up to eight rows by QBO row reference: the amount, date or category as reconciled and as it is now, or that the row was voided, un-voided, added or removed. Any further rows are counted ("And 3 more."). The listed rows that are still on file are cited on the alert.
 
 **Why:** The most common reason a beginning balance stops tying is that someone edited, deleted or re-dated a transaction in a month that was already reconciled. QBO does not announce this. Catching it at upload time points the CPA at the real cause, and the instruction is to restore the closed month, never to absorb the difference in the current one.
 
-**How:** `fingerprintRegister` in `src/lib/engine/tieout.ts`, `checkDrift` in `src/lib/services/drift.ts`, called from the register upload in `src/lib/ingest/pipeline.ts`. The check only raises alerts. It never changes a balance, a match or a status.
+**How:** `fingerprintRegister`, `diffRegister` and `describeRegisterChanges` in `src/lib/engine/tieout.ts`, `checkDrift` in `src/lib/services/drift.ts`, called from the register upload in `src/lib/ingest/pipeline.ts`. `setReconStatus` in `src/lib/services/batches.ts` writes the fingerprint and, from the same rows, a JSON snapshot to file storage at `snapshots/<entity id>/<account period id>.json`. The snapshot keeps six fields per row (reference, date, amount, category, voided flag and the payee with identifiers masked) and no memo. A snapshot that cannot be stored does not block verification, and the audit entry records it. `checkDrift` uses a snapshot only when it reproduces the stored fingerprint. If the file is missing, unreadable or does not match, the alert gives counts and net only. The check only raises alerts. It never changes a balance, a match or a status.
 
 ### 5. Blocker-first Today view and command palette
 
@@ -100,6 +100,16 @@ It turns emerald only when Unexplained is exactly $0.00. Otherwise it is coral a
 **What:** When a client returns the workbook, answers are matched to questions by number and written onto the linked holds as cited evidence ("Client answer to item #12 on 12/14/2026"). The holds reopen in the queue with that evidence attached. They are not approved automatically.
 
 **Why:** A client answer is support, not a decision. The CPA still decides the category and makes the click.
+
+### 10. System check: prove the deployment on one click
+
+**Where:** Settings, System check.
+
+**What:** One button runs a live test of every connection on the deployment and reports each in plain words: the run mode and session, the database through the signed-in session, file storage (write, read back, compare, delete), both Claude models, the email provider, the digest schedule and the upload limit. The Claude test is a real call on each tier with a question that has a checkable answer (add two random amounts, copy a random token), so a reply that parses but is wrong counts as a failure. A second button sends one short test email to the practice's own digest address and nowhere else.
+
+**Why:** Keys, policies and schedules are set once, by hand, in three different dashboards, and a mistake in any of them otherwise shows up weeks later as a PDF that stays unread or a digest that never arrives. The check turns "is it set up right" into a thirty second answer, on the real deployment, without touching client data.
+
+**How:** `runSystemCheck` and `sendTestEmail` in `src/lib/services/system-check.ts`. The checks run in parallel, each with its own time limit, and one failure never stops the others. Both buttons are principal only and audited (`system.check`, `system.test_email`). The test email goes through `sendApprovedEmail`, the one email gate, and is refused if the digest address belongs to a client contact. Test calls and the test email are logged under their own names (`system_check`, `test`), so they never count as real work. Error text from a provider is scrubbed of every configured key before it is shown.
 
 ---
 
@@ -160,10 +170,10 @@ It turns emerald only when Unexplained is exactly $0.00. Otherwise it is coral a
 - **Reports come from QBO.** Package statements are built from uploaded P&L and Balance Sheet exports. The app adds subtotals, a cash summary and eliminations in the Combined View. It does not compute its own trial balance.
 - **Single tenant.** There is no per-client access control between staff. Every active user sees every client.
 - **Digest timing.** The digest runs once a day at a fixed UTC hour set in `vercel.json`.
-- **Upload size.** Files go through the app server, so the limit is 10 MB, and 4 MB on Vercel, which refuses larger request bodies. Larger statement PDFs need to be split, or replaced by the bank's CSV.
-- **Drift alerts say that a closed month changed, not which row.** Only the fingerprint of the reconciled register is kept, so the alert gives the row count and net amount then and now. The changed row is found in QBO's audit log.
+- **Upload size.** In sign-in mode the browser sends each file straight to the private bucket, into the user's own `incoming/` folder. The app then reads it from there, runs every vault check, files its own copy under the entity and removes the staged copy, so the host's request size limit never applies. The limit is 20 MB per file, which keeps a PDF inside what Claude accepts in one request. A staged file left behind by a closed tab is private, is never treated as a document, and is cleared the next time that user opens the vault once it is six hours old. Demo mode has no storage the browser can reach, so files go through the app: 10 MB, and 4 MB on Vercel.
+- **Drift alerts name the changed rows when the month's snapshot is on file.** Every month verified through the app has one. The seeded demo months do not, so their alert gives only the row count and net amount then and now, and the changed row is found in QBO's audit log.
 - **Voided transactions.** A QBO export shows a voided transaction at 0.00. A voided check is linked to its bank line by check number. A voided transaction without a check number shows up as a missing QBO entry instead.
 - **Preliminary packages.** A package can be sent while accounts are unreconciled only as a preliminary copy. It is marked preliminary on the cover and in the email, stays a draft and does not complete the close.
 - **Saving a draft is not one database transaction.** A versioned draft is written as three inserts. A failure between them leaves a draft without its change log, which is visible on the Drafts page.
 - **Audit Log page.** It loads the newest 2,000 entries for the selected scope. Older entries stay in the database.
-- **Not exercised in this build.** Live Claude API calls and real Resend sends were not run (no keys in the build environment): both paths are covered by tests with the API mocked, and by the simulated-send path. The Supabase backend was verified against a local Supabase stack, not a hosted project.
+- **Not exercised in this build.** Live Claude API calls and real Resend sends were not run (no keys in the build environment): both paths are covered by tests with the API mocked, and by the simulated-send path. The Supabase backend was verified against a local Supabase stack, not a hosted project. The system check under Settings exists to close exactly this gap: run it once on the real deployment.

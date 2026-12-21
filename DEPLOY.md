@@ -60,11 +60,15 @@ npx supabase link --project-ref YOUR_PROJECT_REF
 npx supabase db push
 ```
 
-`db push` applies the three migrations in `supabase/migrations/`:
+`db push` applies the five migrations in `supabase/migrations/`:
 
 - `..._schema.sql`: all tables and the database rules (for example, a reconciliation can only be marked verified at $0.00 unexplained).
 - `..._rls.sql`: row-level security. Anonymous visitors get nothing. Signed-in users get access only if they are active and on the allowlist. Audit and email logs are append-only.
 - `..._storage.sql`: the private `documents` bucket and its policies.
+- `..._staged_uploads.sql`: lets each user remove only their own files in transit (the `incoming/` folder uploads pass through). Deleting a filed document stays principal-only.
+- `..._system_check.sql`: lets the system check record its test calls and test email under their own names.
+
+If you pushed an earlier version of this repository before, run `npx supabase db push` again: it applies only the migrations that are new.
 
 Do not load `supabase/seed.sql` into production. It is the fictional demo dataset, used by `npx supabase db reset` for local testing only.
 
@@ -137,7 +141,7 @@ Every client email (open items, monthly package) is sent only after you click th
    | `CRON_SECRET` | A long random string (for example from `openssl rand -hex 32`). Mark as Sensitive |
    | `NEXT_PUBLIC_APP_URL` | Your production address, for example `https://close.yourfirm.com` |
    | `ZEMA_ALLOWED_EMAILS` | Optional second allowlist, for example `@yourfirm.com` |
-   | `NEXT_PUBLIC_MAX_UPLOAD_MB` | Optional. Largest upload in MB, 1 to 10. Defaults to 4 on Vercel and 10 elsewhere |
+   | `NEXT_PUBLIC_MAX_UPLOAD_MB` | Optional, and rarely needed. Sign-in mode accepts files up to 20 MB, because the browser sends them straight to private storage. This setting is the limit for files that go through the app instead (demo mode, or the fallback when storage cannot be reached): 1 to 10 MB, default 4 on Vercel and 10 elsewhere |
 
    Do not set `DEMO_MODE` in production.
 
@@ -150,11 +154,12 @@ If the Supabase variables are missing, the deployment fails closed: it shows a s
 ## 7. First sign-in checklist
 
 1. Sign in. The dashboard is empty because production starts with no clients.
-2. Settings: confirm practice name, timezone, digest address and frequency.
-3. Clients: add a client, its entities (set QBO company name, basis, posting rules, and mark any Excluded / Non-LLC entity), and each bank and card account with its last 4 digits and statement close day. Only the last 4 digits are ever stored.
-4. Document Vault: for each entity upload the QBO Account List (this loads the chart of accounts), then for each account and month the bank or card statement and the QBO register export (Transaction Detail by Account). For a register, enter the feed cutoff date (the date through which QBO's register is complete) or leave it blank to use the latest date in the export. For the monthly package, upload the QBO Profit and Loss and Balance Sheet exports for the month.
-5. Tie-Out: run the tie-out and read the proof strip.
-6. Hold Queue: classify and approve. Then Runner: create and approve batches.
+2. Settings: confirm practice name, timezone, digest address and frequency, and save.
+3. Settings, System check: click Run checks. It makes one live test of the database, file storage, both Claude models, the email provider and the digest schedule on this deployment, and says in plain words what is working, what is skipped and what to fix. Then click Send test email: one short message goes to your digest address and nowhere else. Both are recorded in the audit log. Run it again any time you change a key.
+4. Clients: add a client, its entities (set QBO company name, basis, posting rules, and mark any Excluded / Non-LLC entity), and each bank and card account with its last 4 digits and statement close day. Only the last 4 digits are ever stored.
+5. Document Vault: for each entity upload the QBO Account List (this loads the chart of accounts), then for each account and month the bank or card statement and the QBO register export (Transaction Detail by Account). For a register, enter the feed cutoff date (the date through which QBO's register is complete) or leave it blank to use the latest date in the export. For the monthly package, upload the QBO Profit and Loss and Balance Sheet exports for the month.
+6. Tie-Out: run the tie-out and read the proof strip.
+7. Hold Queue: classify and approve. Then Runner: create and approve batches.
 
 ## 8. Inviting and removing team members
 
@@ -204,7 +209,7 @@ For each reconciliation:
 2. Click Copy reconciliation prompt and paste it into Claude for Chrome on QBO's Reconcile screen. It carries the statement ending date, ending balance and the expected number of cleared transactions, and one rule: finish only when Difference is exactly $0.00 with zero adjustments. If it is not $0.00, Claude for Chrome stops and reports the difference.
 3. Back in ZEMA Close, type the Difference QBO showed. Only $0.00 can be marked Verified in QBO. Add a note or a screenshot of the finished reconciliation for the file.
 
-After verification the app stores a fingerprint of the reconciled register. If someone later changes a closed month in QBO, the next upload of that month's register raises a closed-period drift alert. The same check can be run from the Tie-Out page with "Check closed months for changes".
+After verification the app stores a fingerprint of the reconciled register and a private snapshot of its rows. If someone later changes a closed month in QBO, the next upload of that month's register raises a closed-period drift alert that lists the rows that changed, each as reconciled value to current value. The same check can be run from the Tie-Out page with "Check closed months for changes".
 
 ## 10. Security notes
 
@@ -225,7 +230,9 @@ After verification the app stores a fingerprint of the reconciled register. If s
 | "That did not work" at sign-in | The email is not on the allowlist, the user was not created in Supabase Auth, or the profile is inactive. See sections 3.4 and 8. |
 | No sign-in code arrives | The Magic Link template has no `{{ .Token }}`, or the built-in sender is rate limited. See section 3.3. |
 | PDF statement stays "pending" | No Claude API key. Add `ANTHROPIC_API_KEY`, or upload the bank's CSV, or enter the statement balances by hand in the Vault. |
-| An upload is refused as too large | Uploads are limited to 4 MB on Vercel (10 MB elsewhere), because Vercel refuses larger request bodies. Split the PDF, export a shorter date range, or upload the bank's CSV. |
+| An upload is refused as too large | The limit is 20 MB per file. The browser sends each file straight to private storage, so Vercel's request size limit does not apply. Split a larger PDF, export a shorter date range, or upload the bank's CSV. Demo mode sends files through the app: 4 MB on Vercel, 10 MB elsewhere. |
+| A file over 4 MB "could not be sent to storage" | The browser could not reach Supabase Storage with your session. Sign out and in again. If it persists, run `npx supabase db push` to make sure all five migrations are applied, and check that `NEXT_PUBLIC_SUPABASE_URL` and the publishable key are set for the Production environment. |
+| Not sure whether Claude, email or storage is working | Settings, System check, Run checks. Each line says what was tested and what to fix. |
 | Emails show as "simulated" | `RESEND_API_KEY` or `EMAIL_FROM` is missing, or the sending domain is not verified in Resend. |
 | Digest never arrives | Check `CRON_SECRET` is set, the digest frequency in Settings is not Off, and a digest address is entered. The Vercel project's Cron Jobs tab shows each run. |
 | A reconciliation cannot be marked verified | Unexplained is not $0.00, or the Difference typed from QBO is not $0.00. The app does not allow a plug. Use the tie-out waterfall to find the item. |
