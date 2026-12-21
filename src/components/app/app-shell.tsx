@@ -317,16 +317,16 @@ export function AppShell(props: ShellProps) {
       </Sheet>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="no-print sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background/85 px-3 backdrop-blur-md lg:px-6">
+        <header className="no-print sticky top-0 z-30 flex h-14 shrink-0 items-center gap-1 border-b border-border bg-background/85 px-2 backdrop-blur-md sm:gap-2 sm:px-3 lg:px-6">
           <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Open navigation">
             <Menu />
           </Button>
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" className="h-8 max-w-[46vw] justify-between gap-2 bg-card sm:max-w-64" disabled={switching}>
+              <Button variant="outline" className="h-8 min-w-0 max-w-[34vw] shrink justify-between gap-1.5 bg-card px-2 sm:max-w-64 sm:gap-2 sm:px-2.5" disabled={switching}>
                 <span className="truncate">{client ? client.name : "All clients"}</span>
-                <ChevronsUpDown className="size-3.5 text-muted-foreground" />
+                <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-64">
@@ -347,11 +347,11 @@ export function AppShell(props: ShellProps) {
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <div className="flex items-center rounded-lg border border-border bg-card">
+          <div className="flex shrink-0 items-center rounded-lg border border-border bg-card">
             <Button
               variant="ghost"
               size="icon"
-              className="rounded-r-none"
+              className="hidden rounded-r-none sm:inline-flex"
               aria-label="Previous month"
               disabled={switching || periodIndex === periods.length - 1}
               onClick={() => changeScope({ period: periods[periodIndex + 1] })}
@@ -360,7 +360,7 @@ export function AppShell(props: ShellProps) {
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="num h-8 min-w-21 px-1 text-[13px] font-medium" disabled={switching}>
+                <button className="num h-8 min-w-21 px-2 text-[13px] font-medium sm:px-1" disabled={switching}>
                   {periodLabel(scope.period)}
                 </button>
               </DropdownMenuTrigger>
@@ -378,7 +378,7 @@ export function AppShell(props: ShellProps) {
             <Button
               variant="ghost"
               size="icon"
-              className="rounded-l-none"
+              className="hidden rounded-l-none sm:inline-flex"
               aria-label="Next month"
               disabled={switching || periodIndex <= 0}
               onClick={() => changeScope({ period: periods[periodIndex - 1] })}
@@ -397,7 +397,7 @@ export function AppShell(props: ShellProps) {
 
           <Button
             variant="outline"
-            className="h-8 gap-2 bg-card text-muted-foreground sm:w-52 sm:justify-start"
+            className="h-8 w-8 shrink-0 gap-2 bg-card px-0 text-muted-foreground sm:w-52 sm:justify-start sm:px-2.5"
             onClick={() => setPaletteOpen(true)}
             aria-label="Search and jump"
           >
@@ -409,6 +409,7 @@ export function AppShell(props: ShellProps) {
           <Button
             variant="ghost"
             size="icon"
+            className="shrink-0"
             aria-label="Toggle dark mode"
             onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
           >

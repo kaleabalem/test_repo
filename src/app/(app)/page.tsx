@@ -134,7 +134,7 @@ export default async function TodayPage() {
         />
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <Section
           title="What is blocking the close"
           description="Most urgent first. Each item links to the place where it gets resolved."

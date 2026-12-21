@@ -29,7 +29,8 @@ export default async function AuditPage({
   const ws = await loadWorkspace();
   const store = await db();
   const tz = ws.settings.timezone;
-  const clientIds = ws.clients.map((c) => c.id);
+  // The log is a permanent record: archived clients keep their history in the all-clients view.
+  const clientIds = (ws.client ? [ws.client] : ws.registry.clients).map((c) => c.id);
   const inScope = new Set(clientIds);
 
   // Two reads, because the store filters by equality only: entries of the clients in
