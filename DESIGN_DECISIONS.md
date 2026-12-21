@@ -45,13 +45,13 @@ It turns emerald only when Unexplained is exactly $0.00. Otherwise it is coral a
 
 ### 4. Closed-period drift detector
 
-**Where:** Tie-Out page ("Check closed months for changes") and hygiene alerts.
+**Where:** Document Vault (every QBO register upload), Tie-Out page ("Check closed months for changes") and hygiene alerts.
 
-**What:** When a reconciliation is verified, the app stores a fingerprint of that month's QBO register. Whenever a newer export of the same month is uploaded, the fingerprint is recomputed. If it differs, a critical alert names the account and month, says when it was verified, and lists what changed.
+**What:** When a reconciliation is verified, the app stores a fingerprint of that month's QBO register. The fingerprint covers each row's reference, date, amount and category. Every register upload recomputes it for the entity's verified months, and the same check can be run by hand from Tie-Out. If a month differs, a critical alert names the account and month, says when it was verified, and gives the row count and net amount then and now.
 
 **Why:** The most common reason a beginning balance stops tying is that someone edited, deleted or re-dated a transaction in a month that was already reconciled. QBO does not announce this. Catching it at upload time points the CPA at the real cause, and the instruction is to restore the closed month, never to absorb the difference in the current one.
 
-**How:** `fingerprintRegister` and `diffRegister` in `src/lib/engine/tieout.ts`, `checkDrift` in `src/lib/services/drift.ts`.
+**How:** `fingerprintRegister` in `src/lib/engine/tieout.ts`, `checkDrift` in `src/lib/services/drift.ts`, called from the register upload in `src/lib/ingest/pipeline.ts`. The check only raises alerts. It never changes a balance, a match or a status.
 
 ### 5. Blocker-first Today view and command palette
 
@@ -160,3 +160,10 @@ It turns emerald only when Unexplained is exactly $0.00. Otherwise it is coral a
 - **Reports come from QBO.** Package statements are built from uploaded P&L and Balance Sheet exports. The app adds subtotals, a cash summary and eliminations in the Combined View. It does not compute its own trial balance.
 - **Single tenant.** There is no per-client access control between staff. Every active user sees every client.
 - **Digest timing.** The digest runs once a day at a fixed UTC hour set in `vercel.json`.
+- **Upload size.** Files go through the app server, so the limit is 10 MB, and 4 MB on Vercel, which refuses larger request bodies. Larger statement PDFs need to be split, or replaced by the bank's CSV.
+- **Drift alerts say that a closed month changed, not which row.** Only the fingerprint of the reconciled register is kept, so the alert gives the row count and net amount then and now. The changed row is found in QBO's audit log.
+- **Voided transactions.** A QBO export shows a voided transaction at 0.00. A voided check is linked to its bank line by check number. A voided transaction without a check number shows up as a missing QBO entry instead.
+- **Preliminary packages.** A package can be sent while accounts are unreconciled only as a preliminary copy. It is marked preliminary on the cover and in the email, stays a draft and does not complete the close.
+- **Saving a draft is not one database transaction.** A versioned draft is written as three inserts. A failure between them leaves a draft without its change log, which is visible on the Drafts page.
+- **Audit Log page.** It loads the newest 2,000 entries for the selected scope. Older entries stay in the database.
+- **Not exercised in this build.** Live Claude API calls and real Resend sends were not run (no keys in the build environment): both paths are covered by tests with the API mocked, and by the simulated-send path. The Supabase backend was verified against a local Supabase stack, not a hosted project.

@@ -27,7 +27,7 @@ Sample files to upload are in `samples/`.
 | 3 | Hold Queue | Classify and approve held lines, save standing rules, route questions to the client or to internal notes. `J` `K` move, `A` approve, `R` rule, `Q` question. |
 | 4 | Runner | Approved lines become batches of 5 to 10. Copy the prompt into Claude for Chrome, paste its run report back, verify. Then the reconciliation card: finish only at $0.00 difference. |
 | 5 | Open Items | Client-facing questions and internal notes, strictly separate. Export to Excel, email after approval, import the answers. |
-| 6 | Packages | P&L, balance sheet, project P&L, cash summary, commentary. Preview, then Approve and Send. |
+| 6 | Packages | P&L, balance sheet, project P&L, cash summary, commentary. Preview, then Approve and Send. Until every account is reconciled, only a copy marked preliminary can go out, and the close stays open. |
 
 Around the loop: Today (what is blocking each close), Close Tracker (clients, entities and accounts by month), Calendar, Standing Rules, Touring (settlements, withholding, label advances, intercompany, loans), Adjustments, Drafts, Audit Log, Clients, Settings.
 
@@ -54,6 +54,8 @@ src/components/app/       shared UI kit (pills, money, page header, shell)
 src/components/ui/        shadcn/ui components
 src/lib/engine/           pure logic with unit tests (matching, rules, close status, music math)
 src/lib/services/         server-side operations that read and write the store
+src/lib/ingest/           upload parsing (statement CSVs, QBO exports) and the ingestion pipeline
+src/lib/pdf/              the monthly package PDF
 src/lib/llm/              Claude API client, prompts and tasks
 src/lib/db/               typed store with Supabase and demo backends
 src/lib/seed/             the demo dataset
