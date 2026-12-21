@@ -41,6 +41,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { setScopeAction, signOutAction } from "@/app/(app)/actions";
 import { Button } from "@/components/ui/button";
 import {
+  Command,
   CommandDialog,
   CommandEmpty,
   CommandGroup,
@@ -424,60 +425,63 @@ export function AppShell(props: ShellProps) {
       </div>
 
       <CommandDialog open={paletteOpen} onOpenChange={setPaletteOpen} title="Jump to" description="Search pages, clients and blockers.">
-        <CommandInput placeholder="Search pages, clients, blockers..." />
-        <CommandList>
-          <CommandEmpty>Nothing matches.</CommandEmpty>
-          {blockers.length > 0 ? (
-            <CommandGroup heading="Needs you next">
-              {blockers.map((b) => (
-                <CommandItem key={b.id} value={`blocker ${b.title}`} onSelect={() => go(b.href)}>
-                  <span
-                    className={cn(
-                      "size-1.5 shrink-0 rounded-full",
-                      b.severity === "critical" ? "bg-bad" : b.severity === "warn" ? "bg-warn" : "bg-idle",
-                    )}
-                  />
-                  <span className="truncate">{b.title}</span>
+        {/* The dialog is only a frame: cmdk's input, list and items need the Command root around them. */}
+        <Command>
+          <CommandInput placeholder="Search pages, clients, blockers..." />
+          <CommandList>
+            <CommandEmpty>Nothing matches.</CommandEmpty>
+            {blockers.length > 0 ? (
+              <CommandGroup heading="Needs you next">
+                {blockers.map((b) => (
+                  <CommandItem key={b.id} value={`blocker ${b.title}`} onSelect={() => go(b.href)}>
+                    <span
+                      className={cn(
+                        "size-1.5 shrink-0 rounded-full",
+                        b.severity === "critical" ? "bg-bad" : b.severity === "warn" ? "bg-warn" : "bg-idle",
+                      )}
+                    />
+                    <span className="truncate">{b.title}</span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            ) : null}
+            <CommandSeparator />
+            <CommandGroup heading="Pages">
+              {pages.map((p) => (
+                <CommandItem key={p.href} value={`${p.label} ${p.group}`} onSelect={() => go(p.href)}>
+                  <p.icon />
+                  {p.label}
+                  <CommandShortcut>{p.group}</CommandShortcut>
                 </CommandItem>
               ))}
             </CommandGroup>
-          ) : null}
-          <CommandSeparator />
-          <CommandGroup heading="Pages">
-            {pages.map((p) => (
-              <CommandItem key={p.href} value={`${p.label} ${p.group}`} onSelect={() => go(p.href)}>
-                <p.icon />
-                {p.label}
-                <CommandShortcut>{p.group}</CommandShortcut>
-              </CommandItem>
-            ))}
-          </CommandGroup>
-          <CommandSeparator />
-          <CommandGroup heading="Switch client">
-            <CommandItem
-              value="client all clients"
-              onSelect={() => {
-                setPaletteOpen(false);
-                changeScope({ clientId: null });
-              }}
-            >
-              <ListChecks /> All clients
-            </CommandItem>
-            {clients.map((c) => (
+            <CommandSeparator />
+            <CommandGroup heading="Switch client">
               <CommandItem
-                key={c.id}
-                value={`client ${c.name} ${c.code}`}
+                value="client all clients"
                 onSelect={() => {
                   setPaletteOpen(false);
-                  changeScope({ clientId: c.id });
+                  changeScope({ clientId: null });
                 }}
               >
-                <Building2 /> {c.name}
-                <CommandShortcut>{c.code}</CommandShortcut>
+                <ListChecks /> All clients
               </CommandItem>
-            ))}
-          </CommandGroup>
-        </CommandList>
+              {clients.map((c) => (
+                <CommandItem
+                  key={c.id}
+                  value={`client ${c.name} ${c.code}`}
+                  onSelect={() => {
+                    setPaletteOpen(false);
+                    changeScope({ clientId: c.id });
+                  }}
+                >
+                  <Building2 /> {c.name}
+                  <CommandShortcut>{c.code}</CommandShortcut>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
       </CommandDialog>
     </div>
   );
