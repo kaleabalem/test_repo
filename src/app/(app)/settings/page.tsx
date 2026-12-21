@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 
 import { ResetDemoButton } from "./reset-demo";
 import { SettingsForm } from "./settings-form";
+import { SystemCheck } from "./system-check";
 import { monthlyCostSeries, summarizeUsage, TASK_LABEL, type UsageTotals } from "./usage";
 import { UsageChart } from "./usage-chart";
 
@@ -174,6 +175,13 @@ export default async function SettingsPage() {
             </ul>
           </Section>
         </div>
+
+        <Section
+          title="System check"
+          description="One live test of each connection on this deployment. Keys and secrets are never shown."
+        >
+          <SystemCheck digestEmail={settings.digest_email?.trim() || null} canRun={canEdit} />
+        </Section>
 
         <div id="usage" className="scroll-mt-20">
           <Section

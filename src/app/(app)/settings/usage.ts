@@ -48,6 +48,7 @@ export const TASK_LABEL: Record<LlmUsage["task"], string> = {
   tieout_explain: "Tie-out explanation",
   question: "Client questions",
   commentary: "Package commentary",
+  system_check: "System check",
 };
 
 export const NO_CLIENT = "Practice, no client";

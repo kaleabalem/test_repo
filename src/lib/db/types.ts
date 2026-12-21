@@ -775,7 +775,8 @@ export interface FinancialPackage {
 export interface EmailLog {
   id: ID;
   client_id: ID | null;
-  kind: "open_items" | "package" | "digest";
+  /** `test` is the system check's test email to the practice's own address. */
+  kind: "open_items" | "package" | "digest" | "test";
   to_emails: string[];
   cc_emails: string[];
   subject: string;
@@ -807,7 +808,7 @@ export interface LlmUsage {
   client_id: ID | null;
   entity_id: ID | null;
   period: Period | null;
-  task: "extract" | "categorize" | "tieout_explain" | "question" | "commentary";
+  task: "extract" | "categorize" | "tieout_explain" | "question" | "commentary" | "system_check";
   model: string;
   input_tokens: number;
   output_tokens: number;
