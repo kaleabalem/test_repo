@@ -72,6 +72,7 @@ src/proxy.ts              sign-in gate for every request
 | `npm run samples` | Regenerate the sample upload files |
 | `npm run seed:sql` | Regenerate `supabase/seed.sql` from the demo dataset |
 | `npm run db:reset` | Rebuild the local Supabase database from migrations and seed |
+| `npm run check:supabase` | Local stack only: proves the allowlist, row-level security, private storage and database rules (32 checks) |
 
 ## Configuration
 
