@@ -8,6 +8,9 @@ import { currentClosePeriod } from "@/lib/scope";
 
 // Every page reads live data for the signed-in user. Nothing is prerendered or shared between users.
 export const dynamic = "force-dynamic";
+// Applies to every signed-in page and its server actions. Claude work is done in
+// time-boxed, resumable steps (40 seconds each), so one request never needs longer.
+export const maxDuration = 60;
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
