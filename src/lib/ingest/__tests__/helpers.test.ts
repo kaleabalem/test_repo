@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { decodeText, looksDayFirst, money, parseDate, readRows } from "../csv";
 import { detectDocType, detectPeriod, statedAccountMasks } from "../detect";
-import { acceptedKinds, fileKind, needsAccount, needsPeriod, safeFileName } from "../doc-types";
+import { acceptedKinds, DIRECT_UPLOAD_BYTES, fileKind, isOwnStagedPath, MAX_UPLOAD_BYTES, needsAccount, needsPeriod, safeFileName, stagedFileName, uploadLimit } from "../doc-types";
 import { footCheck } from "../foot";
 
 describe("csv helpers", () => {
@@ -148,5 +148,41 @@ describe("doc type facts", () => {
     expect(acceptedKinds("card_statement")).toEqual(["csv", "pdf"]);
     expect(safeFileName("../../My Statement (Nov).pdf")).toBe("My-Statement-Nov-.pdf");
     expect(safeFileName("///")).toBe("file");
+  });
+});
+
+describe("files sent straight to storage", () => {
+  const me = "3f0c2a9e-1b7d-4c55-9a51-0d6f7e2b8c11";
+  const other = "7a1e5c02-66f4-4d0b-8f3a-b2c9d4e5f601";
+  const id = "0b9d6f3c-2a47-4e18-b5c1-9e7f4a2d6c33";
+
+  it("accepts only a file in the user's own incoming folder", () => {
+    expect(isOwnStagedPath(`incoming/${me}/${id}/statement.pdf`, me)).toBe(true);
+    expect(isOwnStagedPath(`incoming/${other}/${id}/statement.pdf`, me)).toBe(false);
+    expect(isOwnStagedPath(`documents/${me}/${id}/statement.pdf`, me)).toBe(false);
+    expect(isOwnStagedPath(`incoming/${me}/statement.pdf`, me)).toBe(false);
+    expect(isOwnStagedPath(`incoming/${me}/${id}/sub/statement.pdf`, me)).toBe(false);
+    expect(isOwnStagedPath(`incoming/${me}/../${me}/${id}/statement.pdf`, me)).toBe(false);
+    expect(isOwnStagedPath(`incoming/${me}/${id}/..`, me)).toBe(false);
+    expect(isOwnStagedPath(`incoming/${me}/${id}/.hidden`, me)).toBe(false);
+    expect(isOwnStagedPath(`incoming/${me}/not-a-random-id/statement.pdf`, me)).toBe(false);
+    expect(isOwnStagedPath(`incoming/${me}/${id}/has space.pdf`, me)).toBe(false);
+    expect(isOwnStagedPath("", me)).toBe(false);
+  });
+
+  it("gives every file name a storage-safe staged name that passes the path check", () => {
+    for (const name of ["Statement (Nov) 2026.pdf", "relevé de compte.csv", "../../etc/passwd", ".env", "a".repeat(300) + ".pdf", "   ", "对账单.pdf"]) {
+      const staged = stagedFileName(name);
+      expect(staged).toMatch(/^[A-Za-z0-9._-]{1,100}$/);
+      expect(isOwnStagedPath(`incoming/${me}/${id}/${staged}`, me)).toBe(true);
+    }
+    expect(stagedFileName("Statement (Nov) 2026.pdf")).toBe("Statement_Nov_2026.pdf");
+    expect(stagedFileName("a".repeat(300) + ".pdf").endsWith(".pdf")).toBe(true);
+  });
+
+  it("allows 20 MB direct to storage and the smaller limit through the app", () => {
+    expect(uploadLimit(true)).toEqual({ bytes: DIRECT_UPLOAD_BYTES, label: "20 MB" });
+    expect(uploadLimit(false).bytes).toBe(MAX_UPLOAD_BYTES);
+    expect(DIRECT_UPLOAD_BYTES).toBeGreaterThan(MAX_UPLOAD_BYTES);
   });
 });

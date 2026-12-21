@@ -6,11 +6,13 @@ import { Mask } from "@/components/app/money";
 import { EmptyState, PageHeader, Section, StatCard } from "@/components/app/page-header";
 import { Pill } from "@/components/app/pill";
 import { Button } from "@/components/ui/button";
+import { requireUser } from "@/lib/auth";
 import { loadWorkspace } from "@/lib/data";
 import { db } from "@/lib/db";
 import { DOC_TYPES, type AccountPeriod, type DocType, type DocumentRow, type Job } from "@/lib/db/types";
 import { periodLabel, plural, todayISO } from "@/lib/format";
 import { DOC_TYPE_LABEL, DOC_TYPE_ORDER } from "@/lib/ingest/doc-types";
+import { runMode } from "@/lib/env";
 import { llmAvailable } from "@/lib/llm/client";
 
 import { DocumentTable } from "./document-table";
@@ -37,6 +39,7 @@ function ChecklistPill({ item }: { item: ChecklistItem }) {
 
 export default async function VaultPage({ searchParams }: { searchParams: Promise<Query> }) {
   const query = await searchParams;
+  const user = await requireUser();
   const ws = await loadWorkspace();
   const store = await db();
 
@@ -170,6 +173,8 @@ export default async function VaultPage({ searchParams }: { searchParams: Promis
               defaultClientId={ws.client?.id ?? null}
               defaultPeriod={period}
               llmReady={llmReady}
+              directUpload={runMode() === "supabase"}
+              userId={user.id}
             />
           )}
         </Section>

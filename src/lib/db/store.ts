@@ -38,6 +38,12 @@ export interface Store {
 
   putFile(path: string, bytes: Uint8Array, mimeType: string): Promise<void>;
   getFile(path: string): Promise<Uint8Array | null>;
+  /**
+   * Delete a stored file. Only for files that are not source records: a staged
+   * upload that has been filed (or refused) and system check files. A missing
+   * file is not an error.
+   */
+  removeFile(path: string): Promise<void>;
 }
 
 export class NotFoundError extends Error {

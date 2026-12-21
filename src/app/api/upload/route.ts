@@ -3,8 +3,10 @@ import { unstable_rethrow } from "next/navigation";
 
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import type { Store } from "@/lib/db/store";
 import { DOC_TYPES, type DocType, type DocumentRow } from "@/lib/db/types";
-import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from "@/lib/ingest/doc-types";
+import { runMode } from "@/lib/env";
+import { DIRECT_UPLOAD_BYTES, DIRECT_UPLOAD_LABEL, isOwnStagedPath, MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from "@/lib/ingest/doc-types";
 import { IngestError } from "@/lib/ingest/errors";
 import { ingestUpload } from "@/lib/ingest/pipeline";
 import type { CardAmounts } from "@/lib/ingest/statement-csv";
@@ -15,6 +17,12 @@ import type { CardAmounts } from "@/lib/ingest/statement-csv";
  * Fields: file, client_id, entity_id, doc_type, and where the type needs them
  * account_id and period. Optional: replace (the CPA confirmed that this statement
  * replaces the one on file), feed_cutoff_date, card_amounts, mark_missing_inactive.
+ *
+ * In sign-in mode the browser sends the file straight to private storage first
+ * (incoming/<user id>/<random id>/<name>) and posts staged_path, file_name and
+ * mime_type in place of file. The request then stays small whatever the file's
+ * size, so the host's request body limit does not apply. The staged copy is
+ * removed once the file has been filed or refused.
  *
  * The pipeline checks that the entity belongs to the client and the account to
  * the entity, refuses duplicates and wrong months, stores the bytes in private
@@ -70,9 +78,16 @@ export async function POST(request: Request) {
     return refuse(400, `The upload could not be read. ${tooLarge}`, "invalid");
   }
 
+  const stagedPath = text(form, "staged_path");
   const file = form.get("file");
-  if (!(file instanceof File)) return refuse(400, "Choose a file to upload.", "invalid");
-  if (file.size > MAX_UPLOAD_BYTES) return refuse(413, `"${file.name}" is larger than ${MAX_UPLOAD_LABEL}. ${tooLarge}`, "too_large");
+  if (stagedPath) {
+    if (runMode() !== "supabase") return refuse(400, "Files are sent straight to storage only in sign-in mode.", "invalid");
+    if (!isOwnStagedPath(stagedPath, user.id)) return refuse(400, "That upload does not belong to your session. Upload the file again.", "invalid");
+    if (!text(form, "file_name")) return refuse(400, "The upload has no file name.", "invalid");
+  } else {
+    if (!(file instanceof File)) return refuse(400, "Choose a file to upload.", "invalid");
+    if (file.size > MAX_UPLOAD_BYTES) return refuse(413, `"${file.name}" is larger than ${MAX_UPLOAD_LABEL}. ${tooLarge}`, "too_large");
+  }
 
   const clientId = text(form, "client_id");
   const entityId = text(form, "entity_id");
@@ -82,17 +97,37 @@ export async function POST(request: Request) {
   if (!(DOC_TYPES as readonly string[]).includes(docType)) return refuse(400, "Pick a document type.", "invalid");
   const cardAmounts = text(form, "card_amounts");
 
+  let store: Store | null = null;
   try {
-    const store = await db();
+    store = await db();
+    let fileName: string;
+    let mimeType: string;
+    let bytes: Uint8Array;
+    if (stagedPath) {
+      const staged = await store.getFile(stagedPath);
+      if (!staged) return refuse(400, "The file did not arrive in storage. Upload it again.", "invalid");
+      fileName = text(form, "file_name");
+      if (staged.byteLength > DIRECT_UPLOAD_BYTES) {
+        return refuse(413, `"${fileName}" is larger than ${DIRECT_UPLOAD_LABEL}. Files up to ${DIRECT_UPLOAD_LABEL} are accepted. Split the file or export a shorter date range.`, "too_large");
+      }
+      mimeType = text(form, "mime_type");
+      bytes = staged;
+    } else {
+      const upload = file as File;
+      fileName = upload.name;
+      mimeType = upload.type;
+      bytes = new Uint8Array(await upload.arrayBuffer());
+    }
     const result = await ingestUpload(store, user, {
       clientId,
       entityId,
       accountId: text(form, "account_id") || null,
       period: text(form, "period") || null,
       docType: docType as DocType,
-      fileName: file.name,
-      mimeType: file.type,
-      bytes: new Uint8Array(await file.arrayBuffer()),
+      fileName,
+      mimeType,
+      bytes,
+      maxBytes: stagedPath ? DIRECT_UPLOAD_BYTES : undefined,
       replace: flag(form, "replace"),
       feedCutoffDate: text(form, "feed_cutoff_date") || null,
       cardAmounts: (CARD_AMOUNTS as readonly string[]).includes(cardAmounts) ? (cardAmounts as CardAmounts) : undefined,
@@ -118,5 +153,12 @@ export async function POST(request: Request) {
     // Only the error's own text is logged, never the file.
     console.error("[upload]", err instanceof Error ? `${err.name}: ${err.message}` : "unknown error");
     return refuse(500, "The upload could not be completed. Check the document list before trying again, in case the file was already stored.", "failed");
+  } finally {
+    // The staged copy is not a source record: the vault keeps its own copy of every accepted file.
+    if (stagedPath && store) {
+      await store.removeFile(stagedPath).catch((err: unknown) => {
+        console.error("[upload] staged copy not removed:", err instanceof Error ? err.message : "unknown error");
+      });
+    }
   }
 }

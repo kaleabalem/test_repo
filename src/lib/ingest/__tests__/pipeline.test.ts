@@ -123,6 +123,19 @@ describe("ingestUpload: checks before anything is stored", () => {
     expect(big).toMatchObject({ code: "too_large", status: 413 });
   });
 
+  it("takes a larger file when the route says it came straight from storage, up to that limit", async () => {
+    const twelve = new Uint8Array(12 * 1024 * 1024).fill(65);
+    twelve.set(enc("%PDF-1.4\n"));
+    const doc = { docType: "other" as const, accountId: null, period: null, fileName: "tour-binder.pdf", mimeType: "application/pdf" };
+    const kept = await ingestUpload(store, user, base({ ...doc, bytes: twelve, maxBytes: 20 * 1024 * 1024 }));
+    expect(kept.outcome).toBe("stored");
+    expect(kept.document.size_bytes).toBe(twelve.byteLength);
+
+    const over = await refusal(ingestUpload(store, user, base({ ...doc, fileName: "tour-binder-2.pdf", bytes: new Uint8Array(20 * 1024 * 1024 + 1).fill(66), maxBytes: 20 * 1024 * 1024 })));
+    expect(over).toMatchObject({ code: "too_large", status: 413 });
+    expect(over.message).toMatch(/larger than 20 MB/);
+  });
+
   it("refuses a statement whose title rows name a different account", async () => {
     const before = (await store.list("documents")).length;
     const named = (mask: string) => enc(`First Harbor Bank\nAccount,Operating Checking ...${mask}\n\n${DECEMBER}`);

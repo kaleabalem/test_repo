@@ -121,6 +121,11 @@ export class SupabaseStore implements Store {
     if (error || !data) return null;
     return new Uint8Array(await data.arrayBuffer());
   }
+
+  async removeFile(path: string): Promise<void> {
+    const { error } = await this.client.storage.from(BUCKET).remove([path]);
+    if (error) throw new Error(`Storage delete failed: ${error.message}`);
+  }
 }
 
 // The query builder types are deeply generic; a minimal structural type keeps this readable.

@@ -16,8 +16,10 @@ const nextConfig: NextConfig = {
     proxyClientMaxBodySize: "12mb",
   },
   env: {
-    // Largest upload in MB. Vercel refuses request bodies over about 4.5 MB before they reach
-    // the app, so the limit drops to 4 MB there unless NEXT_PUBLIC_MAX_UPLOAD_MB says otherwise.
+    // Largest upload in MB for files that go through the app: demo mode, or the fallback in
+    // sign-in mode, where the browser normally sends files straight to private storage.
+    // Vercel refuses request bodies over about 4.5 MB before they reach the app, so the limit
+    // drops to 4 MB there unless NEXT_PUBLIC_MAX_UPLOAD_MB says otherwise.
     NEXT_PUBLIC_MAX_UPLOAD_MB: process.env.NEXT_PUBLIC_MAX_UPLOAD_MB ?? (process.env.VERCEL ? "4" : "10"),
   },
   async headers() {

@@ -109,6 +109,16 @@ export class MemoryStore implements Store {
     }
   }
 
+  async removeFile(filePath: string): Promise<void> {
+    this.files.delete(filePath);
+    if (!this.persistDir) return;
+    try {
+      await fs.rm(path.join(this.persistDir, "files", filePath), { force: true });
+    } catch {
+      // Read-only disk (serverless). The in-memory copy is already gone.
+    }
+  }
+
   private scheduleSave() {
     if (!this.persistDir) return;
     if (this.saveTimer) clearTimeout(this.saveTimer);

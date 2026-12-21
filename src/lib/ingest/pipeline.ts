@@ -95,6 +95,8 @@ export interface UploadInput {
   cardAmounts?: CardAmounts;
   /** Account List: mark accounts that are on file but missing from the list as inactive. */
   markMissingInactive?: boolean;
+  /** Largest accepted file in bytes. Defaults to the through-the-app limit; the route raises it for files sent straight to storage. */
+  maxBytes?: number;
 }
 
 export type IngestOutcome = "parsed" | "needs_review" | "queued" | "pending" | "stored";
@@ -168,8 +170,10 @@ async function resolveContext(store: Store, input: UploadInput): Promise<Context
   const fileName = (input.fileName || "").trim();
   if (!fileName) throw new IngestError("The upload has no file name.", "invalid");
   if (input.bytes.byteLength === 0) throw new IngestError(`"${fileName}" is empty.`, "invalid");
-  if (input.bytes.byteLength > MAX_UPLOAD_BYTES) {
-    throw new IngestError(`"${fileName}" is larger than ${MAX_UPLOAD_LABEL}. Split the file or export a shorter date range.`, "too_large");
+  const maxBytes = input.maxBytes ?? MAX_UPLOAD_BYTES;
+  if (input.bytes.byteLength > maxBytes) {
+    const label = input.maxBytes ? `${Math.floor(maxBytes / (1024 * 1024))} MB` : MAX_UPLOAD_LABEL;
+    throw new IngestError(`"${fileName}" is larger than ${label}. Split the file or export a shorter date range.`, "too_large");
   }
   if (!(DOC_TYPES as readonly string[]).includes(input.docType)) throw new IngestError("Pick a document type.", "invalid");
 

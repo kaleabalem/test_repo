@@ -6,14 +6,47 @@
 import type { DocType } from "@/lib/db/types";
 
 /**
- * Largest accepted upload. 10 MB by default. next.config.ts sets NEXT_PUBLIC_MAX_UPLOAD_MB to 4
- * on Vercel, which refuses larger request bodies before they reach the app.
+ * Largest upload that goes through the app. 10 MB by default. next.config.ts sets
+ * NEXT_PUBLIC_MAX_UPLOAD_MB to 4 on Vercel, which refuses larger request bodies before they
+ * reach the app.
  */
 const configuredMb = Math.floor(Number(process.env.NEXT_PUBLIC_MAX_UPLOAD_MB));
 const uploadMb = configuredMb >= 1 && configuredMb <= 10 ? configuredMb : 10;
 
 export const MAX_UPLOAD_BYTES = uploadMb * 1024 * 1024;
 export const MAX_UPLOAD_LABEL = `${uploadMb} MB`;
+
+/**
+ * Largest file when the browser sends it straight to private storage (sign-in mode). The request
+ * to the app then carries only the file's location, so the host's request body limit does not
+ * apply. 20 MB keeps a PDF inside the size Claude accepts in one request.
+ */
+export const DIRECT_UPLOAD_BYTES = 20 * 1024 * 1024;
+export const DIRECT_UPLOAD_LABEL = "20 MB";
+
+/** The limit that applies: direct to storage in sign-in mode, through the app otherwise. */
+export function uploadLimit(direct: boolean): { bytes: number; label: string } {
+  return direct ? { bytes: DIRECT_UPLOAD_BYTES, label: DIRECT_UPLOAD_LABEL } : { bytes: MAX_UPLOAD_BYTES, label: MAX_UPLOAD_LABEL };
+}
+
+/** Private storage bucket for every file. */
+export const STORAGE_BUCKET = "documents";
+
+/** Files in transit sit at incoming/<user id>/<random id>/<file name> until the app has filed them. */
+export const STAGED_FOLDER = "incoming";
+
+/** True when the path is a file this user staged: their own folder, one random id, one file name. */
+export function isOwnStagedPath(path: string, userId: string): boolean {
+  const parts = path.split("/");
+  if (parts.length !== 4 || parts[0] !== STAGED_FOLDER || parts[1] !== userId) return false;
+  return /^[0-9a-f-]{36}$/i.test(parts[2]) && /^[A-Za-z0-9._-]{1,120}$/.test(parts[3]) && !parts[3].startsWith(".");
+}
+
+/** A storage-safe name for the staged copy. The real file name travels with the request. */
+export function stagedFileName(name: string): string {
+  const safe = name.normalize("NFKD").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._]+/, "").slice(-100);
+  return safe || "file";
+}
 
 export const DOC_TYPE_LABEL: Record<DocType, string> = {
   bank_statement: "Bank statement",

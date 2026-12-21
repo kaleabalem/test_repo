@@ -2,7 +2,7 @@
 
 import { CheckCircle2, CircleAlert, FileText, FileUp, Sparkles, Trash2, UploadCloud } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { Callout, Pill, type Tone } from "@/components/app/pill";
 import { Button } from "@/components/ui/button";
@@ -23,11 +23,15 @@ import {
   isRegisterType,
   isStatementType,
   MAX_UPLOAD_BYTES,
-  MAX_UPLOAD_LABEL,
   needsAccount,
   needsPeriod,
+  STAGED_FOLDER,
+  stagedFileName,
+  STORAGE_BUCKET,
+  uploadLimit,
 } from "@/lib/ingest/doc-types";
 import type { CardAmounts } from "@/lib/ingest/statement-csv";
+import { createSupabaseBrowserClient, supabaseBrowserConfig } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 import { BalancesDialog, type BalancesTarget } from "./balances-dialog";
@@ -58,6 +62,9 @@ export interface UploadAccount {
 }
 
 type Phase = "ready" | "uploading" | "confirm" | "error" | "parsed" | "needs_review" | "queued" | "pending" | "stored";
+
+/** A staged file older than this was left behind by an upload that never finished. */
+const STALE_STAGED_MS = 6 * 60 * 60 * 1000;
 
 interface Item {
   key: string;
@@ -168,6 +175,8 @@ export function UploadZone({
   defaultClientId,
   defaultPeriod,
   llmReady,
+  directUpload,
+  userId,
 }: {
   clients: UploadClient[];
   entities: UploadEntity[];
@@ -175,8 +184,42 @@ export function UploadZone({
   defaultClientId: string | null;
   defaultPeriod: string;
   llmReady: boolean;
+  /** Sign-in mode: the browser sends each file straight to private storage, then asks the app to file it. */
+  directUpload: boolean;
+  /** The signed-in user's id: staged files go to that user's own folder. */
+  userId: string;
 }) {
   const router = useRouter();
+  const limit = uploadLimit(directUpload);
+
+  // Sign-in mode: clear staged files this user left behind, for example when a tab was closed
+  // mid-upload. Only files more than six hours old, so an upload running in another tab is never touched.
+  useEffect(() => {
+    if (!directUpload || !userId) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const bucket = createSupabaseBrowserClient().storage.from(STORAGE_BUCKET);
+        const root = `${STAGED_FOLDER}/${userId}`;
+        const { data: folders } = await bucket.list(root, { limit: 50 });
+        const stale: string[] = [];
+        for (const folder of folders ?? []) {
+          if (cancelled) return;
+          const { data: files } = await bucket.list(`${root}/${folder.name}`, { limit: 10 });
+          for (const file of files ?? []) {
+            const created = Date.parse(file.created_at ?? "");
+            if (Number.isFinite(created) && Date.now() - created > STALE_STAGED_MS) stale.push(`${root}/${folder.name}/${file.name}`);
+          }
+        }
+        if (stale.length > 0 && !cancelled) await bucket.remove(stale);
+      } catch {
+        // Best effort. A leftover staged file is private and is never treated as a document.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [directUpload, userId]);
   const ids = useId();
   const input = useRef<HTMLInputElement>(null);
   const firstClient = defaultClientId ?? clients[0]?.id ?? "";
@@ -304,7 +347,7 @@ export function UploadZone({
 
   function problemOf(it: Item): string | null {
     if (it.file.size === 0) return "This file is empty.";
-    if (it.file.size > MAX_UPLOAD_BYTES) return `Larger than ${MAX_UPLOAD_LABEL}. Split the file or export a shorter date range.`;
+    if (it.file.size > limit.bytes) return `Larger than ${limit.label}. Split the file or export a shorter date range.`;
     if (!clientId) return "Pick the client.";
     if (!it.entityId) return "Pick the entity. Every file belongs to exactly one entity.";
     if (needsAccount(it.docType) && !it.accountId) return "Pick the account this file belongs to.";
@@ -318,9 +361,69 @@ export function UploadZone({
     return null;
   }
 
-  function send(it: Item, replace: boolean): Promise<{ status: number; body: UploadResponse | null }> {
+  /**
+   * Sign-in mode: send the file straight to private storage under the user's own session, into
+   * their own incoming folder. Resolves to the staged path, or null when storage did not take it.
+   */
+  async function stage(it: Item): Promise<string | null> {
+    const config = supabaseBrowserConfig();
+    if (!config || !userId) return null;
+    let token: string | undefined;
+    try {
+      const { data } = await createSupabaseBrowserClient().auth.getSession();
+      token = data.session?.access_token;
+    } catch {
+      token = undefined;
+    }
+    if (!token) return null;
+    const path = `${STAGED_FOLDER}/${userId}/${crypto.randomUUID()}/${stagedFileName(it.file.name)}`;
+    return new Promise((resolve) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${config.url}/storage/v1/object/${STORAGE_BUCKET}/${path}`);
+      xhr.setRequestHeader("apikey", config.key);
+      xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+      xhr.setRequestHeader("Content-Type", it.file.type || "application/octet-stream");
+      xhr.upload.onprogress = (e) => {
+        // The last few percent are the app reading and filing the staged file.
+        if (e.lengthComputable) patch(it.key, { progress: Math.round((e.loaded / e.total) * 95) });
+      };
+      xhr.onload = () => resolve(xhr.status >= 200 && xhr.status < 300 ? path : null);
+      xhr.onerror = () => resolve(null);
+      xhr.onabort = () => resolve(null);
+      xhr.send(it.file);
+    });
+  }
+
+  /** Best effort: a staged file the app never got to hear about is removed by the browser that staged it. */
+  function unstage(path: string) {
+    try {
+      void createSupabaseBrowserClient()
+        .storage.from(STORAGE_BUCKET)
+        .remove([path])
+        .catch(() => undefined);
+    } catch {
+      // Nothing to clean up with.
+    }
+  }
+
+  async function send(it: Item, replace: boolean): Promise<{ status: number; body: UploadResponse | null }> {
+    // A file small enough to go through the app still does when storage will not take it directly.
+    const staged = directUpload ? await stage(it) : null;
+    if (directUpload && !staged && it.file.size > MAX_UPLOAD_BYTES) {
+      return {
+        status: 0,
+        body: { error: "The file could not be sent to storage. Check the connection, make sure you are still signed in, and try again." },
+      };
+    }
+
     const form = new FormData();
-    form.set("file", it.file, it.file.name);
+    if (staged) {
+      form.set("staged_path", staged);
+      form.set("file_name", it.file.name);
+      form.set("mime_type", it.file.type);
+    } else {
+      form.set("file", it.file, it.file.name);
+    }
     form.set("client_id", clientId);
     form.set("entity_id", it.entityId);
     form.set("doc_type", it.docType);
@@ -335,13 +438,19 @@ export function UploadZone({
       const xhr = new XMLHttpRequest();
       xhr.open("POST", "/api/upload");
       xhr.responseType = "json";
-      xhr.upload.onprogress = (e) => {
-        if (e.lengthComputable) patch(it.key, { progress: Math.round((e.loaded / e.total) * 100) });
-      };
+      if (!staged) {
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) patch(it.key, { progress: Math.round((e.loaded / e.total) * 100) });
+        };
+      }
       xhr.upload.onload = () => patch(it.key, { progress: 100 });
       xhr.onload = () => resolve({ status: xhr.status, body: (xhr.response as UploadResponse | null) ?? null });
-      xhr.onerror = () => resolve({ status: 0, body: null });
-      xhr.onabort = () => resolve({ status: 0, body: null });
+      const lost = () => {
+        if (staged) unstage(staged);
+        resolve({ status: 0, body: null });
+      };
+      xhr.onerror = lost;
+      xhr.onabort = lost;
       xhr.send(form);
     });
   }
@@ -375,7 +484,7 @@ export function UploadZone({
       message:
         body?.error ??
         (status === 413
-          ? `The upload is larger than ${MAX_UPLOAD_LABEL}.`
+          ? `The upload is larger than ${limit.label}.`
           : status === 0
             ? "The upload did not reach the server. Check the connection and try again."
             : "The upload could not be completed. Check the document list before trying again."),
@@ -447,7 +556,7 @@ export function UploadZone({
         <UploadCloud className="mb-2 size-6 text-muted-foreground" aria-hidden />
         <div className="text-sm font-medium">Drop statements, QBO exports and supporting documents here</div>
         <p className="mt-1 max-w-xl text-xs text-muted-foreground">
-          Bank and card statements as CSV or PDF, QBO reports as CSV, anything else as it is. Up to {MAX_UPLOAD_LABEL} each. Files are stored privately and each one
+          Bank and card statements as CSV or PDF, QBO reports as CSV, anything else as it is. Up to {limit.label} each. Files are stored privately and each one
           belongs to exactly one entity.
         </p>
         <input
