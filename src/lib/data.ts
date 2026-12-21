@@ -5,6 +5,7 @@ import { cache } from "react";
 import { db } from "@/lib/db";
 import type { Account, AppSettings, Client, Entity, ID } from "@/lib/db/types";
 import { getScope, type Scope } from "@/lib/scope";
+import { loadPracticeSettings } from "@/lib/services/registry";
 
 /**
  * Request-scoped loaders shared by every page. Each is memoized with React
@@ -37,13 +38,7 @@ export const loadRegistry = cache(async (): Promise<Registry> => {
   };
 });
 
-export const loadSettings = cache(async (): Promise<AppSettings> => {
-  const store = await db();
-  const rows = await store.list("app_settings", { limit: 1 });
-  if (rows[0]) return rows[0];
-  const [created] = await store.insert("app_settings", [{}]);
-  return created;
-});
+export const loadSettings = cache(async (): Promise<AppSettings> => loadPracticeSettings(await db()));
 
 export interface Workspace {
   scope: Scope;

@@ -12,7 +12,8 @@
     "seed:sql": "tsx scripts/build-seed.ts",
     "samples": "tsx scripts/build-samples.ts",
     "db:reset": "supabase db reset",
-    "check:supabase": "tsx scripts/check-supabase.ts"
+    "check:supabase": "tsx scripts/check-supabase.ts",
+    "check:loop": "vitest run --config vitest.supabase.config.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",

@@ -42,6 +42,9 @@ export async function ensureClosePeriod(store: Store, entity: Entity, period: Pe
 export async function refreshCloseStatus(store: Store, entityId: ID, period: Period): Promise<void> {
   const entity = await store.get("entities", entityId);
   if (!entity) return;
+  // An excluded entity takes no part in a close, so no month is opened for it here. A month
+  // that was opened before the entity was excluded keeps its row and its status (see below).
+  if (entity.is_excluded && !(await store.find("close_periods", { entity_id: entity.id, period }))) return;
   const [accounts, aps, holds, batches] = await Promise.all([
     store.list("accounts", { where: { entity_id: entityId } }),
     store.list("account_periods", { where: { entity_id: entityId, period } }),

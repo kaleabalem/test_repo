@@ -320,12 +320,15 @@ describe("ingestUpload: statement CSV", () => {
   it("stores files for an excluded entity without reading them into a close", async () => {
     const foundation = (await store.list("entities")).find((e) => e.is_excluded)!;
     const account = (await store.list("accounts", { where: { entity_id: foundation.id } }))[0];
+    const closesBefore = await store.list("close_periods", { where: { entity_id: foundation.id } });
     const res = await ingestUpload(store, user, base({ clientId: foundation.client_id, entityId: foundation.id, accountId: account.id }));
     expect(res.outcome).toBe("stored");
     expect(res.document.parse_status).toBe("not_applicable");
     expect(res.message).toMatch(/excluded from the close/);
     expect(await store.list("statement_lines", { where: { account_id: account.id } })).toEqual([]);
     expect(await store.find("account_periods", { account_id: account.id, period: NEXT })).toBeNull();
+    // The upload does not open a close month for the excluded entity either.
+    expect(await store.list("close_periods", { where: { entity_id: foundation.id } })).toEqual(closesBefore);
   });
 });
 

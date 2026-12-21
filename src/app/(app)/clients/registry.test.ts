@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { SessionUser } from "@/lib/auth";
 import { DEFAULT_POSTING_RULES } from "@/lib/db/defaults";
 import { MemoryStore } from "@/lib/db/memory-store";
+import type { Store } from "@/lib/db/store";
 import type { Account, Client, Entity } from "@/lib/db/types";
 import { buildDemoDataset } from "@/lib/seed/demo";
 import {
@@ -10,6 +11,7 @@ import {
   createAccount,
   createClient,
   createEntity,
+  loadPracticeSettings,
   parseAccountMask,
   parseEinLast4,
   setClientArchived,
@@ -444,5 +446,68 @@ describe("practice settings", () => {
     const off = await updateSettings(store, principal, await form({ digest_frequency: "off", digest_email: "" }));
     expect(off.settings.digest_frequency).toBe("off");
     expect(off.settings.digest_email).toBeNull();
+  });
+
+  describe("on a new database, before a settings row exists", () => {
+    const DEFAULTS = {
+      practice_name: "Zema Finance LLC",
+      timezone: "America/New_York",
+      unanswered_days: 7,
+      digest_frequency: "weekly",
+      digest_email: null,
+      default_batch_size: 8,
+      date_window_days: 3,
+    };
+
+    beforeEach(async () => {
+      const [row] = await store.list("app_settings", { limit: 1 });
+      await store.remove("app_settings", { id: row.id });
+    });
+
+    /** The same store, except that creating the settings row runs `onInsert` instead. */
+    function settingsInsert(onInsert: () => Promise<never>): Store {
+      return new Proxy(store, {
+        get(target, prop) {
+          if (prop === "insert") {
+            return (table: string, rows: unknown[]) =>
+              table === "app_settings" ? onInsert() : (target.insert as unknown as (t: string, r: unknown[]) => Promise<unknown[]>).call(target, table, rows);
+          }
+          const value: unknown = Reflect.get(target, prop, target);
+          return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+        },
+      }) as Store;
+    }
+
+    it("creates the row once, on the principal's first page", async () => {
+      const first = await loadPracticeSettings(store);
+      expect(first).toMatchObject(DEFAULTS);
+      const second = await loadPracticeSettings(store);
+      expect(second.id).toBe(first.id);
+      expect(await store.list("app_settings")).toHaveLength(1);
+    });
+
+    it("gives anyone else the defaults without storing them, since only the principal may write settings", async () => {
+      // What the database answers a staff user under row level security.
+      const asStaff = settingsInsert(async () => {
+        throw new Error('Database insert on app_settings failed: new row violates row-level security policy for table "app_settings"');
+      });
+      expect(await loadPracticeSettings(asStaff)).toMatchObject(DEFAULTS);
+      expect(await store.list("app_settings")).toHaveLength(0);
+
+      // Once the principal has signed in, everyone reads the stored row.
+      const stored = await loadPracticeSettings(store);
+      expect((await loadPracticeSettings(asStaff)).id).toBe(stored.id);
+    });
+
+    it("reads the row another request created a moment ago", async () => {
+      let other: string | null = null;
+      const racing = settingsInsert(async () => {
+        other = (await store.insert("app_settings", [{}]))[0].id;
+        throw new Error("Database insert on app_settings failed: duplicate key value violates unique constraint");
+      });
+      const settings = await loadPracticeSettings(racing);
+      expect(settings.id).toBe(other);
+      expect(await store.list("app_settings")).toHaveLength(1);
+    });
   });
 });

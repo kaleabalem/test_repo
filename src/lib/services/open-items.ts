@@ -40,6 +40,7 @@ import { formatDateUS, noEmDash, plural, todayISO, truncate } from "@/lib/format
 
 import { refreshCloseStatus } from "./close";
 import { createQuestion } from "./questions";
+import { loadPracticeSettings } from "./registry";
 
 /** A business rule said no (nothing to send, wrong client). Expected, so callers show the message without logging a stack. */
 export class OpenItemsError extends Error {
@@ -59,13 +60,6 @@ export interface ClientOpenItems {
   holdsById: Map<ID, HoldItem>;
   entityById: Map<ID, Entity>;
   accountById: Map<ID, Account>;
-}
-
-async function loadSettings(store: Store): Promise<AppSettings> {
-  const rows = await store.list("app_settings", { limit: 1 });
-  if (rows[0]) return rows[0];
-  const [created] = await store.insert("app_settings", [{}]);
-  return created;
 }
 
 /** One client's questions with the held lines, entities and accounts they refer to. Never crosses clients. */
@@ -132,7 +126,7 @@ export interface OpenItemsExport {
  * the CPA confirms a manual send (`markExportSent`).
  */
 export async function exportOpenItems(store: Store, user: SessionUser, clientId: ID): Promise<OpenItemsExport> {
-  const [data, settings] = await Promise.all([loadClientOpenItems(store, clientId), loadSettings(store)]);
+  const [data, settings] = await Promise.all([loadClientOpenItems(store, clientId), loadPracticeSettings(store)]);
   const built = await buildClientWorkbook(data, settings);
   const [exportRow] = await store.insert("question_exports", [
     {
@@ -245,7 +239,7 @@ export async function sendOpenItems(store: Store, user: SessionUser, clientId: I
   if (!scrub(draft.subject).trim()) throw new Error("The email needs a subject.");
   if (!scrub(draft.body).trim()) throw new Error("The email needs a body.");
 
-  const [data, settings] = await Promise.all([loadClientOpenItems(store, clientId), loadSettings(store)]);
+  const [data, settings] = await Promise.all([loadClientOpenItems(store, clientId), loadPracticeSettings(store)]);
   const built = await buildClientWorkbook(data, settings);
   const [exportRow] = await store.insert("question_exports", [
     {
@@ -461,7 +455,7 @@ export async function importAnswers(
   if (new Set(ids).size !== ids.length) throw new Error("The same item appears twice in this import.");
   const [client, settings, rows] = await Promise.all([
     store.get("clients", clientId),
-    loadSettings(store),
+    loadPracticeSettings(store),
     store.list("open_questions", { where: { id: ids } }),
   ]);
   if (!client) throw new Error("That client could not be found.");
@@ -526,7 +520,7 @@ export async function answerManually(store: Store, user: SessionUser, questionId
   if (q.status === "superseded" || q.status === "closed") {
     throw new Error(`Item #${q.question_no} is ${q.status} and cannot be answered.`);
   }
-  const settings = await loadSettings(store);
+  const settings = await loadPracticeSettings(store);
   const applied = await applyAnswer(store, q, answer, "manual", new Date().toISOString(), settings.timezone);
   await refreshTouched(store, applied.touched);
   await audit(store, user, {
@@ -612,7 +606,7 @@ export async function closeQuestion(store: Store, user: SessionUser, questionId:
   const cleanNote = noEmDash(note).trim();
   if (internal && !cleanNote) throw new Error("Write a short resolution note so the reasoning is on file.");
 
-  const settings = await loadSettings(store);
+  const settings = await loadPracticeSettings(store);
   const today = todayISO(settings.timezone);
   const stamp = `${internal ? "Resolved" : "Closed"} ${formatDateUS(today)} by ${user.name}${cleanNote ? `: ${cleanNote}` : "."}`;
   const updated = await store.update("open_questions", q.id, {

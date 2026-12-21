@@ -3,7 +3,7 @@ import "server-only";
 import { audit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import type { Store } from "@/lib/db";
-import { DEFAULT_POSTING_RULES } from "@/lib/db/defaults";
+import { DEFAULT_POSTING_RULES, withDefaults } from "@/lib/db/defaults";
 import type { Account, AccountType, AppSettings, Client, Entity, EntityType, ID, Period, PostingRules } from "@/lib/db/types";
 import { packageDueOn, reconDueOn } from "@/lib/engine/close";
 import { formatUsd, noEmDash, toCents } from "@/lib/format";
@@ -727,6 +727,24 @@ function parseSettings(raw: unknown) {
     default_batch_size: wholeNumber(r, "default_batch_size", "Default batch size", BATCH_SIZE_MIN, BATCH_SIZE_MAX),
     date_window_days: wholeNumber(r, "date_window_days", "Tie-out date window", 0, 10),
   } satisfies Partial<AppSettings>;
+}
+
+/**
+ * The practice settings. A new database has no settings row yet: the first page the principal
+ * opens creates it. The database lets only the principal write settings, so until then anyone
+ * else reads the same defaults, which are not stored.
+ */
+export async function loadPracticeSettings(store: Store): Promise<AppSettings> {
+  const rows = await store.list("app_settings", { limit: 1 });
+  if (rows[0]) return rows[0];
+  try {
+    const [created] = await store.insert("app_settings", [{}]);
+    return created;
+  } catch {
+    // Refused because this user is not the principal, or another request created the row a moment ago.
+    const [existing] = await store.list("app_settings", { limit: 1 });
+    return existing ?? withDefaults("app_settings", {});
+  }
 }
 
 export async function updateSettings(
