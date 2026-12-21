@@ -60,6 +60,7 @@ src/lib/llm/              Claude API client, prompts and tasks
 src/lib/db/               typed store with Supabase and demo backends
 src/lib/seed/             the demo dataset
 src/proxy.ts              sign-in gate for every request
+test/supabase/            the monthly loop run against the local Supabase stack
 ```
 
 ## Scripts
@@ -74,7 +75,8 @@ src/proxy.ts              sign-in gate for every request
 | `npm run samples` | Regenerate the sample upload files |
 | `npm run seed:sql` | Regenerate `supabase/seed.sql` from the demo dataset |
 | `npm run db:reset` | Rebuild the local Supabase database from migrations and seed |
-| `npm run check:supabase` | Local stack only: proves the allowlist, row-level security, private storage and database rules (32 checks) |
+| `npm run check:supabase` | Local stack only: proves the allowlist, row-level security, private storage and database rules (38 checks) |
+| `npm run check:loop` | Local stack only: runs the whole monthly loop through the app's own services as a signed-in principal, on real Postgres with every rule enforced |
 
 ## Configuration
 
