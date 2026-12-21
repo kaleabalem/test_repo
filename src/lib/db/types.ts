@@ -393,7 +393,7 @@ export interface StandingRule {
   event: string;
   bucket: string;
   payee_label: string;
-  /** DETAIL part of the memo. Supports {month}, {date}, {last4}. */
+  /** DETAIL part of the memo. Supports {month}, {date}, {amount}. */
   detail_template: string;
   /** Matching lines skip individual triage. The batch still needs the CPA's approval click. */
   pre_approved: boolean;
