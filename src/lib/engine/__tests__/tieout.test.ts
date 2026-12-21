@@ -122,6 +122,20 @@ describe("runTieout", () => {
     expect(r.counts.missing_before_cutoff).toBe(1);
   });
 
+  it("links a voided check exported at 0.00 to the bank line by its check number", () => {
+    const lines = [
+      line("2026-11-13", -1420, "CHECK 1045", { check_number: "1045" }),
+      line("2026-11-14", -90, "CHECK 1046", { check_number: "1046" }),
+    ];
+    // A QBO export shows a voided transaction with no amount left.
+    const txns = [txn("2026-11-07", 0, "Voided", { is_voided: true, doc_num: "1045", payee: "Halden Strings" })];
+    const r = runTieout({ account, accountPeriod: ap(), statementLines: lines, qboTxns: txns, coa, dateWindowDays: 3 });
+    const alerts = r.alerts.filter((a) => a.kind === "voided_but_cleared");
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].amount_cents).toBe(lines[0].amount_cents);
+    expect(alerts[0].statement_line_ids).toEqual([lines[0].id]);
+  });
+
   it("recomputes the waterfall from stored matches after a manual match", () => {
     const l = line("2026-11-12", -300, "UNKNOWN VENDOR");
     const t = txn("2026-11-28", -300, "late entry");

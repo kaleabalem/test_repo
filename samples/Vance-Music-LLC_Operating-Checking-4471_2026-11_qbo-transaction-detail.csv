@@ -1,0 +1,28 @@
+Vance Music LLC
+Transaction Detail by Account
+"November 1-30, 2026"
+
+,Date,Transaction Type,Num,Name,Memo/Description,Split,Clr,Amount,Balance
+Operating Checking (4471),,,,,,,,,
+"   Beginning Balance",,,,,,,,,"184,320.55"
+,11/01/2026,Check,1044,Castellan Law Group,GENERAL | LEGAL | Castellan Law Group | Trademark filing || CHECK 1044,Legal & Professional,C,"-2,100.00","182,220.55"
+,11/02/2026,Expense,,,GENERAL | OFFICE | Pine & Alder Property | November rent || ACH DEBIT PINE & ALDER PROPERTY RENT,Rent,C,"-3,200.00","179,020.55"
+,11/02/2026,Deposit,,,GENERAL | ROYALTIES | SoundExchange | Nov 2026 || SOUNDEXCHANGE ROYALTY PMT 4471,Royalty Income,C,"12,480.00","191,500.55"
+,11/04/2026,Expense,,,GENERAL | PAYROLL | Gusto | Payroll period 1 || GUSTO PAYROLL 6SEMK21 VANCE MUSIC,Payroll Expenses,C,"-8,764.21","182,736.34"
+,11/06/2026,Expense,,,GENERAL | INSURANCE | Hiscox | General liability || HISCOX INSURANCE PREMIUM,Insurance,C,-640.00,"182,096.34"
+,11/07/2026,Expense,,,GENERAL | COMMISSION | Northlight Talent | Sync commission || NORTHLIGHT TALENT COMMISSION ACH,Commissions,C,"-1,785.00","180,311.34"
+,11/07/2026,Check,1045,Halden Strings,Voided,Contract Labor,C,0.00,"180,311.34"
+,11/09/2026,Expense,,,GENERAL | MARKETING | Meridian Card | Card autopay || MERIDIAN CARD AUTOPAY ...2055,Advertising & Promotion,C,"-4,300.00","176,011.34"
+,11/10/2026,Transfer,,,GENERAL | TRANSFER | Reserve Savings | Monthly reserve || ONLINE TRANSFER TO SAV ...9902,Operating Checking (4471),C,-500.00,"175,511.34"
+,11/12/2026,Deposit,,,SYNC | SYNC | Crescent Sync Licensing | Series placement fee || WIRE IN CRESCENT SYNC LICENSING LLC,Sync Licensing Income,C,"25,000.00","200,511.34"
+,11/14/2026,Expense,,,GENERAL | GEAR | Sweetwater | Cables and stands || SWEETWATER SOUND 800-222-4700 IN,Equipment & Gear,C,-289.50,"200,221.84"
+,11/16/2026,Expense,,,GENERAL | PAYROLL | Gusto | Payroll period 2 || GUSTO PAYROLL 6SEMK22 VANCE MUSIC,Payroll Expenses,C,"-8,911.40","191,310.44"
+,11/18/2026,Expense,,,GENERAL | SHIPPING | FedEx | Vinyl test pressings || FEDEX 771284530921 MEMPHIS TN,Shipping & Postage,C,-76.14,"191,234.30"
+,11/18/2026,Deposit,,,GENERAL | ROYALTIES | ASCAP | Q3 distribution || ASCAP DISTRIBUTION,Royalty Income,C,"3,150.00","194,384.30"
+,11/19/2026,Expense,,,GENERAL | MANAGEMENT | Harborline Business Mgmt | November retainer || ACH DEBIT HARBORLINE BUSINESS MGMT FEE,Legal & Professional,C,"-1,100.00","193,284.30"
+,11/19/2026,Expense,,Harborline Business Mgmt,GENERAL | MANAGEMENT | Harborline Business Mgmt | November retainer || ACH DEBIT HARBORLINE BUSINESS MGMT FEE,Legal & Professional,C,"-1,100.00","192,184.30"
+,11/21/2026,Expense,,,GENERAL | SESSION | R. Okafor | Session drums || ZELLE TO R OKAFOR SESSION DRUMS,Contract Labor,C,-950.00,"191,234.30"
+,11/28/2026,Check,1048,Tessellate Design,GENERAL | MARKETING | Tessellate Design | Tour poster layout || Check 1048,Advertising & Promotion,,-600.00,"190,634.30"
+Total for Operating Checking (4471),,,,,,,,"$6,313.75",
+
+"Monday, Dec 21, 2026 09:00:00 AM GMT-5 - Cash Basis"

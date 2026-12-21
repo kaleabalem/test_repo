@@ -544,14 +544,17 @@ function buildAlerts(
   // Voided in QBO but cleared at the bank.
   const claimed = new Set<ID>();
   for (const v of voided) {
-    const l = lines.find(
-      (x) =>
-        unmatchedLineIds.has(x.id) &&
-        !claimed.has(x.id) &&
+    const l = lines.find((x) => {
+      if (!unmatchedLineIds.has(x.id) || claimed.has(x.id)) return false;
+      const sameCheck = x.check_number !== null && x.check_number === v.doc_num;
+      // A QBO export shows a voided transaction at 0.00, so its original amount is gone.
+      // The check number is then the only link to the bank line.
+      if (v.amount_cents === 0) return sameCheck;
+      return (
         x.amount_cents === v.amount_cents &&
-        (Math.abs(daysBetween(x.posted_date, v.txn_date)) <= Math.max(input.dateWindowDays, 10) ||
-          (x.check_number !== null && x.check_number === v.doc_num)),
-    );
+        (sameCheck || Math.abs(daysBetween(x.posted_date, v.txn_date)) <= Math.max(input.dateWindowDays, 10))
+      );
+    });
     if (!l) continue;
     claimed.add(l.id);
     alerts.push({
