@@ -29,6 +29,48 @@ const SEGMENT: Record<CloseStatus, string> = {
   package_sent: "bg-ok",
 };
 
+interface FirstStep {
+  title: string;
+  detail: string;
+  href: string;
+  action: string;
+  done: boolean;
+}
+
+/** Shown while there are no accounts yet: the four things that turn an empty app into a first close. */
+function FirstSteps({ steps }: { steps: FirstStep[] }) {
+  const next = steps.findIndex((s) => !s.done);
+  return (
+    <Section title="Start here" description="Four steps from an empty app to your first reconciled month." className="mb-6">
+      <ol className="divide-y divide-border">
+        {steps.map((step, i) => (
+          <li key={step.title} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-start gap-3">
+              <span
+                className={cn(
+                  "num mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-medium",
+                  step.done ? "border-ok-line bg-ok-soft text-ok" : i === next ? "border-ai-line bg-ai-soft text-ai" : "border-idle-line bg-idle-soft text-idle",
+                )}
+              >
+                {step.done ? <CheckCircle2 className="size-3.5" aria-label="Done" /> : i + 1}
+              </span>
+              <div className="min-w-0">
+                <div className="text-sm font-medium">{step.title}</div>
+                <p className="mt-0.5 text-[13px] text-muted-foreground">{step.detail}</p>
+              </div>
+            </div>
+            <Button asChild variant={i === next ? "default" : "outline"} size="sm" className={cn("shrink-0 self-start sm:self-auto", i === next ? "" : "bg-card")}>
+              <Link href={step.href}>
+                {step.action} <ArrowRight />
+              </Link>
+            </Button>
+          </li>
+        ))}
+      </ol>
+    </Section>
+  );
+}
+
 function dueLabel(b: Blocker): { text: string; tone: Tone } | null {
   if (b.days_left === null || b.due_on === null) return null;
   if (b.days_left < 0) return { text: `${-b.days_left}d overdue`, tone: "bad" };
@@ -63,6 +105,40 @@ export default async function TodayPage() {
     .filter((i) => !i.done && i.kind !== "statement_close" && i.date <= addDays(today, 21))
     .slice(0, 7);
 
+  // First run: no accounts yet in this scope. Show the way in, not an empty dashboard.
+  const firstRun = ws.accounts.length === 0;
+  const systemChecked = firstRun ? (await store.list("audit_logs", { where: { action: "system.check" }, limit: 1 })).length > 0 : false;
+  const firstSteps: FirstStep[] = [
+    {
+      title: "Check the connections",
+      detail: "One click tests the database, file storage, Claude, email and the digest schedule on this deployment, and says what to fix.",
+      href: "/settings",
+      action: "Open Settings",
+      done: systemChecked,
+    },
+    {
+      title: ws.clients.length === 0 ? "Add your first client" : "Add the client's entities and accounts",
+      detail: "A client, its entities (one set of books each) and every bank and card account with its last 4 digits and statement close day.",
+      href: "/clients",
+      action: "Open Clients",
+      done: false,
+    },
+    {
+      title: "Upload the month's files",
+      detail: "For each account, the statement and the QBO register export. Once per entity, the QBO Account List.",
+      href: "/vault",
+      action: "Open the Vault",
+      done: false,
+    },
+    {
+      title: "Tie out, clear holds, reconcile",
+      detail: "Tie-Out proves each account to the cent. Holds, Chrome batches, client questions and the monthly package follow from there.",
+      href: "/tieout",
+      action: "Open Tie-Out",
+      done: false,
+    },
+  ];
+
   const urgent = blockers.filter((b) => b.severity !== "info");
   const headline =
     total === 0
@@ -85,6 +161,8 @@ export default async function TodayPage() {
           </Button>
         }
       />
+
+      {firstRun ? <FirstSteps steps={firstSteps} /> : null}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <StatCard
@@ -149,8 +227,12 @@ export default async function TodayPage() {
           {blockers.length === 0 ? (
             <EmptyState
               icon={<CheckCircle2 />}
-              title="All clear"
-              description="No overdue reconciliations, missing statements, unexplained variances or unanswered client items for this month."
+              title={firstRun ? "Nothing to close yet" : "All clear"}
+              description={
+                firstRun
+                  ? "Blockers appear here once a client has accounts: missing statements, unexplained variances, overdue reconciliations and unanswered client items."
+                  : "No overdue reconciliations, missing statements, unexplained variances or unanswered client items for this month."
+              }
             />
           ) : (
             <ul className="divide-y divide-border">
