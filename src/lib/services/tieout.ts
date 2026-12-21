@@ -51,6 +51,12 @@ export async function runAccountTieout(store: Store, user: SessionUser, accountP
   if (account.is_excluded || entity.is_excluded) {
     throw new Error("This account is excluded and is not reconciled here.");
   }
+  // A verified month is closed. Re-running could record a non-zero unexplained amount on
+  // a reconciliation that was verified at $0.00. Changes to a closed month are the drift
+  // detector's job, and they are fixed in QBO, not here.
+  if (ap.recon_status === "verified") {
+    throw new Error("This month is reconciled and verified in QBO, so its tie-out is locked. Use \"Check closed months for changes\" to see whether QBO was edited afterwards.");
+  }
 
   const [settingsRows, coa, rules, lines, periodTxns, uncleared] = await Promise.all([
     store.list("app_settings", { limit: 1 }),
