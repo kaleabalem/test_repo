@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { buildWaterfall, diffRegister, fingerprintRegister, runTieout } from "../tieout";
+import { hasEmDash } from "@/lib/format";
+
+import { buildWaterfall, describeRegisterChanges, diffRegister, fingerprintRegister, runTieout } from "../tieout";
 import { account, coa, line, txn } from "./fixtures";
 
 const ap = (over: Record<string, unknown> = {}) => ({
@@ -166,5 +168,54 @@ describe("closed-period drift", () => {
     const changes = diffRegister([a, b], [{ ...a, amount_cents: -12_500 }, { ...b, is_voided: true }, txn("2026-10-20", -40, "new")]);
     expect(changes.map((c) => c.kind).sort()).toEqual(["added", "changed", "changed"]);
     expect(changes.find((c) => c.row_ref === a.row_ref)!.amount_cents).toBe(-2_500);
+  });
+
+  it("describes each change in plain words, naming the row and what changed", () => {
+    const a = txn("2026-10-03", -100, "a");
+    const b = txn("2026-10-09", -250, "b");
+    const c = txn("2026-10-12", -75, "c", { payee: "Old Vendor" });
+    const d = txn("2026-10-15", -60, "d");
+    const e = txn("2026-10-18", 900, "e");
+    const added = txn("2026-10-20", -40, "new", { payee: "New Vendor" });
+    const changes = diffRegister(
+      [a, b, c, d, { ...e, is_voided: true }],
+      [{ ...a, amount_cents: -12_500, txn_date: "2026-10-04" }, { ...b, category: "Lodging" }, { ...d, is_voided: true }, e, added],
+    );
+    expect(describeRegisterChanges(changes)).toBe(
+      [
+        `QBO row ${a.row_ref}, Oct 4: amount ($100.00) to ($125.00); date Oct 3 to Oct 4.`,
+        `QBO row ${b.row_ref}, Oct 9: category "Airfare" to "Lodging".`,
+        `QBO row ${c.row_ref}, Oct 12: removed, Old Vendor ($75.00).`,
+        `QBO row ${d.row_ref}, Oct 15: amount ($60.00) to $0.00; voided.`,
+        `QBO row ${e.row_ref}, Oct 18: amount $0.00 to $900.00; un-voided.`,
+        `QBO row ${added.row_ref}, Oct 20: added, New Vendor ($40.00).`,
+      ].join(" "),
+    );
+    expect(describeRegisterChanges([])).toBe("");
+  });
+
+  it("lists at most the limit, then says how many more", () => {
+    const before = Array.from({ length: 11 }, (_, i) => txn(`2026-10-${String(i + 1).padStart(2, "0")}`, -10 - i, `row ${i}`));
+    const changes = diffRegister(before, before.map((t) => ({ ...t, amount_cents: t.amount_cents - 100 })));
+    expect(changes).toHaveLength(11);
+
+    const text = describeRegisterChanges(changes);
+    expect(text.match(/QBO row /g)).toHaveLength(8);
+    expect(text).toContain(`QBO row ${before[7].row_ref}, Oct 8: `);
+    expect(text).not.toContain(before[8].row_ref);
+    expect(text.endsWith(" And 3 more.")).toBe(true);
+
+    expect(describeRegisterChanges(changes.slice(0, 8))).not.toContain("more");
+    expect(describeRegisterChanges(changes, 2).endsWith(" And 9 more.")).toBe(true);
+  });
+
+  it("masks identifiers and removes dashes in text that came from QBO, and leaves the row reference alone", () => {
+    const a = txn("2026-10-03", -100, "a", { row_ref: "OC-261003-1234567890", category: "Meals" });
+    const gone = txn("2026-10-05", -250, "b", { payee: "WIRE TO 000123456789" });
+    const text = describeRegisterChanges(diffRegister([a, gone], [{ ...a, category: "Meals \u2013 Travel" }]));
+    expect(text).toBe(
+      'QBO row OC-261003-1234567890, Oct 3: category "Meals" to "Meals, Travel". ' + `QBO row ${gone.row_ref}, Oct 5: removed, WIRE TO ...6789 ($250.00).`,
+    );
+    expect(hasEmDash(text)).toBe(false);
   });
 });

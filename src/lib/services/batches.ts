@@ -15,6 +15,7 @@ import type {
   Period,
   QboActionBatch,
   QboActionItem,
+  QboTransaction,
   ReconStatus,
 } from "@/lib/db/types";
 import {
@@ -35,6 +36,7 @@ import { fingerprintRegister } from "@/lib/engine/tieout";
 import { formatDateUS, formatUsd, maskAccount, noEmDash, periodLabel, plural } from "@/lib/format";
 
 import { refreshCloseStatus } from "./close";
+import { buildRegisterSnapshot, REGISTER_SNAPSHOT_MIME, registerSnapshotPath } from "./drift";
 
 /**
  * Claude for Chrome execution bridge: batches of CPA-approved lines and the
@@ -663,12 +665,35 @@ export async function setReconStatus(
     qbo_fingerprint: fingerprintRegister(register),
     updated_at: now,
   });
+  // The same rows, kept as a file so a later drift alert can name the rows that changed.
+  const snapshotStored = await storeRegisterSnapshot(store, entity.id, ap.id, now, register);
   await audit(store, user, {
     ...common,
     action: "recon.status",
     summary: `Reconciliation verified in QBO at $0.00 difference, no adjustments: ${label}`,
-    detail: { difference_cents: 0, note: note || null, screenshot_document_id: doc?.id ?? null, register_rows: register.length },
+    detail: {
+      difference_cents: 0,
+      note: note || null,
+      screenshot_document_id: doc?.id ?? null,
+      register_rows: register.length,
+      register_snapshot_stored: snapshotStored,
+    },
   });
   await refreshCloseStatus(store, entity.id, ap.period);
   return updated;
+}
+
+/**
+ * Store the register as reconciled next to its fingerprint. The fingerprint alone
+ * still detects a change to the closed month, so a failure here never blocks the
+ * verification: it is recorded in the audit entry and the month stays verified.
+ */
+async function storeRegisterSnapshot(store: Store, entityId: ID, accountPeriodId: ID, verifiedAt: string, register: QboTransaction[]): Promise<boolean> {
+  try {
+    const snapshot = buildRegisterSnapshot(accountPeriodId, verifiedAt, register);
+    await store.putFile(registerSnapshotPath(entityId, accountPeriodId), new TextEncoder().encode(JSON.stringify(snapshot)), REGISTER_SNAPSHOT_MIME);
+    return true;
+  } catch {
+    return false;
+  }
 }

@@ -3,9 +3,9 @@ import "server-only";
 import { audit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import type { Store } from "@/lib/db";
-import type { AccountPeriod, HygieneAlert, ID, ISODate, Period, QboTransaction } from "@/lib/db/types";
-import { fingerprintRegister } from "@/lib/engine/tieout";
-import { formatDate, formatUsd, maskAccount, periodLabel, plural, todayISO } from "@/lib/format";
+import type { AccountPeriod, HygieneAlert, ID, ISODate, Period, QboTransaction, Timestamp } from "@/lib/db/types";
+import { describeRegisterChanges, diffRegister, fingerprintRegister } from "@/lib/engine/tieout";
+import { formatDate, formatUsd, maskAccount, periodLabel, plural, redactSensitive, todayISO } from "@/lib/format";
 
 /**
  * Closed-period drift detector.
@@ -16,10 +16,103 @@ import { formatDate, formatUsd, maskAccount, periodLabel, plural, todayISO } fro
  * month that was already reconciled: an amount, a date, a category, a void, an
  * added or a removed row.
  *
+ * The fingerprint says that a month changed. A snapshot of the reconciled
+ * register, stored as a file at verification, says which rows: the alert lists
+ * them. Months verified before the snapshot existed have no file, so their alert
+ * gives the row count and net amount then and now.
+ *
  * The answer is always to restore the closed month in QBO. The difference is
  * never absorbed in the current month, so the check only raises an alert. It
  * changes no balance, no match and no status.
  */
+
+// ---------------------------------------------------------------- reconciled register snapshot
+
+/** The fields of a register row that the fingerprint and `diffRegister` read. */
+export type SnapshotRow = Parameters<typeof diffRegister>[0][number];
+
+/** The register of one account and month as it was reconciled. One JSON file per account period. */
+export interface RegisterSnapshot {
+  version: 1;
+  account_period_id: ID;
+  verified_at: Timestamp;
+  rows: SnapshotRow[];
+}
+
+export const REGISTER_SNAPSHOT_MIME = "application/json";
+
+/** How many changed rows a drift alert lists before "And N more." */
+const MAX_LISTED_CHANGES = 8;
+
+/** Where the snapshot of a verified month is stored. The entity comes first, so entities never share a folder. */
+export function registerSnapshotPath(entityId: ID, accountPeriodId: ID): string {
+  return `snapshots/${entityId}/${accountPeriodId}.json`;
+}
+
+/**
+ * The snapshot for a month that is being verified. Pass the same rows the
+ * fingerprint is computed from. Only the fields the comparison needs are kept:
+ * no memo, no document or row id. The payee is free text, so it is masked.
+ */
+export function buildRegisterSnapshot(accountPeriodId: ID, verifiedAt: Timestamp, register: SnapshotRow[]): RegisterSnapshot {
+  return {
+    version: 1,
+    account_period_id: accountPeriodId,
+    verified_at: verifiedAt,
+    rows: register.map((t) => ({
+      row_ref: t.row_ref,
+      txn_date: t.txn_date,
+      amount_cents: t.amount_cents,
+      category: t.category,
+      is_voided: t.is_voided,
+      payee: t.payee === null ? null : redactSensitive(t.payee),
+    })),
+  };
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isText = (v: unknown): v is string | null => v === null || typeof v === "string";
+
+/** Read a stored snapshot. Anything that is not a complete version 1 snapshot is null, never a partial one. */
+export function parseRegisterSnapshot(bytes: Uint8Array): RegisterSnapshot | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    return null;
+  }
+  if (!isRecord(raw) || raw.version !== 1 || !Array.isArray(raw.rows)) return null;
+  if (typeof raw.account_period_id !== "string" || typeof raw.verified_at !== "string") return null;
+  const rows: SnapshotRow[] = [];
+  for (const r of raw.rows as unknown[]) {
+    if (!isRecord(r)) return null;
+    const { row_ref, txn_date, amount_cents, category, is_voided, payee } = r;
+    if (typeof row_ref !== "string" || typeof txn_date !== "string" || typeof is_voided !== "boolean") return null;
+    if (typeof amount_cents !== "number" || !Number.isInteger(amount_cents) || !isText(category) || !isText(payee)) return null;
+    rows.push({ row_ref, txn_date, amount_cents, category, is_voided, payee });
+  }
+  return { version: 1, account_period_id: raw.account_period_id, verified_at: raw.verified_at, rows };
+}
+
+/**
+ * The reconciled register of a verified month, when its snapshot is on file and
+ * is the register the stored fingerprint was taken from. Null in every other
+ * case: a month verified before snapshots were kept, a missing or unreadable
+ * file, or a file that does not match the fingerprint. A snapshot that cannot be
+ * trusted is never used to say what changed.
+ */
+async function loadRegisterSnapshot(store: Store, entityId: ID, ap: Pick<AccountPeriod, "id"> & { qbo_fingerprint: string }): Promise<RegisterSnapshot | null> {
+  try {
+    const bytes = await store.getFile(registerSnapshotPath(entityId, ap.id));
+    const snapshot = bytes ? parseRegisterSnapshot(bytes) : null;
+    if (!snapshot || snapshot.account_period_id !== ap.id) return null;
+    return fingerprintRegister(snapshot.rows) === ap.qbo_fingerprint ? snapshot : null;
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------- the check
 
 export interface DriftedMonth {
   account_period_id: ID;
@@ -150,6 +243,21 @@ export async function checkDrift(store: Store, user: SessionUser, entityIds: ID[
           : `it held ${plural(before.rows, "row")} netting ${formatUsd(before.net_cents)} then, and holds ${plural(now.rows, "row")} netting ${formatUsd(now.net_cents)} now, a net change of ${formatUsd(netChange)}`
         : "its rows are not the ones that were reconciled";
 
+    // With the reconciled register on file, the alert names the rows. Without it, the counts above are all there is.
+    const snapshot = await loadRegisterSnapshot(store, entity.id, ap);
+    const changes = snapshot ? diffRegister(snapshot.rows, register) : [];
+    const listed = changes.slice(0, MAX_LISTED_CHANGES);
+    const changeText =
+      changes.length > 0
+        ? `${plural(changes.length, "row")} changed, shown as reconciled value to current value. ${describeRegisterChanges(changes, MAX_LISTED_CHANGES)} `
+        : "";
+    // Cite the listed rows that are still on file. A removed row has no row left to cite: it is named in the text.
+    const idByRef = new Map(register.map((t) => [t.row_ref, t.id]));
+    const citedIds = listed
+      .filter((c) => c.kind !== "removed")
+      .map((c) => idByRef.get(c.row_ref))
+      .filter((id): id is ID => id !== undefined);
+
     const [alert] = await store.insert("hygiene_alerts", [
       {
         entity_id: entity.id,
@@ -163,10 +271,11 @@ export async function checkDrift(store: Store, user: SessionUser, entityIds: ID[
           (verifiedOn ? ` on ${formatDate(verifiedOn, { year: true })}` : "") +
           (ap.recon_verified_by ? ` by ${ap.recon_verified_by}` : "") +
           `. The QBO register on file for that month no longer matches the one that was reconciled: ${comparison}. ` +
+          changeText +
           "A reconciled month was changed afterwards. Find the edited, added or removed rows in QBO and restore the month to what was reconciled. " +
           "Never absorb the difference in the current month.",
         statement_line_ids: [],
-        qbo_transaction_ids: [],
+        qbo_transaction_ids: citedIds,
         amount_cents: netChange !== null && netChange !== 0 ? netChange : null,
       },
     ]);
@@ -186,6 +295,8 @@ export async function checkDrift(store: Store, user: SessionUser, entityIds: ID[
         verified_at: ap.recon_verified_at,
         fingerprint_verified: ap.qbo_fingerprint,
         fingerprint_now: fingerprintRegister(register),
+        // Null when there was no usable snapshot, so the alert could not name rows.
+        changed_rows: snapshot ? changes.length : null,
       },
     });
   }

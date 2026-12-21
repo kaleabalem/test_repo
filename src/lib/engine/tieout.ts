@@ -24,7 +24,7 @@ import type {
   ReconciliationMatch,
   StatementLine,
 } from "@/lib/db/types";
-import { daysBetween, formatDate, formatUsd, maskAccount } from "@/lib/format";
+import { clientSafe, daysBetween, formatDate, formatUsd, maskAccount } from "@/lib/format";
 
 import { normalizePayee, normalizeText } from "./rules";
 
@@ -699,4 +699,27 @@ export function diffRegister(before: RegisterRow[], after: RegisterRow[]): Regis
     }
   }
   return changes.sort((a, b) => a.txn_date.localeCompare(b.txn_date) || a.row_ref.localeCompare(b.row_ref));
+}
+
+/**
+ * The changes `diffRegister` found, in plain words for an alert: one sentence per
+ * row, naming the QBO row reference, its date and what changed, with the reconciled
+ * value before the current one. At most `limit` rows are listed, then "And N more."
+ * Text that came from QBO (payee, category) is masked and dash-free. The row
+ * reference is left as it is, so it matches the reference cited everywhere else.
+ */
+export function describeRegisterChanges(changes: RegisterChange[], limit = 8): string {
+  const shown = changes.slice(0, Math.max(0, limit));
+  const sentences = shown.map((c) => {
+    const what =
+      c.kind === "added"
+        ? `added, ${c.detail.replace(/^New line\s*/, "")}`
+        : c.kind === "removed"
+          ? `removed, ${c.detail.replace(/^Line removed\s*/, "")}`
+          : c.detail;
+    return `QBO row ${c.row_ref}, ${formatDate(c.txn_date)}: ${clientSafe(what)}.`;
+  });
+  const more = changes.length - shown.length;
+  if (more > 0) sentences.push(`And ${more.toLocaleString("en-US")} more.`);
+  return sentences.join(" ");
 }
