@@ -115,18 +115,19 @@ export function redactSensitive(text: string | null | undefined): string {
   if (!text) return "";
   let out = text;
   // SSN 123-45-6789
-  out = out.replace(/\b\d{3}-\d{2}-(\d{4})\b/g, "...$1");
+  out = out.replace(/(?<!\d)\d{3}-\d{2}-(\d{4})(?!\d)/g, "...$1");
   // EIN 12-3456789
-  out = out.replace(/\b\d{2}-\d{3}(\d{4})\b/g, "...$1");
+  out = out.replace(/(?<!\d)\d{2}-\d{3}(\d{4})(?!\d)/g, "...$1");
   // IBAN: two letters, two digits, then 11 to 30 alphanumerics (optionally spaced in fours)
   out = out.replace(/\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\b/g, (m) => {
     const compact = m.replace(/\s/g, "");
     return `...${compact.slice(-4)}`;
   });
   // Card numbers written in groups: 4111 1111 1111 1111 or 4111-1111-1111-1111
-  out = out.replace(/\b(?:\d{4}[ -]){3}(\d{4})\b/g, "...$1");
-  // Any remaining run of 8 or more digits (account, routing, card numbers)
-  out = out.replace(/\b\d{4,}(\d{4})\b/g, (m, last4: string) => (m.length >= 8 ? `...${last4}` : m));
+  out = out.replace(/(?<!\d)(?:\d{4}[ -]){3}(\d{4})(?!\d)/g, "...$1");
+  // Any remaining run of 8 or more digits (account, routing, card numbers), including
+  // runs glued to letters such as REF0012345678.
+  out = out.replace(/(?<!\d)\d{4,}(\d{4})(?!\d)/g, (m, last4: string) => (m.length >= 8 ? `...${last4}` : m));
   // Runs that are already partially masked, e.g. XXXXXX1234 or ******1234
   out = out.replace(/[Xx*#•]{2,}[ -]?(\d{4})\b/g, "...$1");
   return out;

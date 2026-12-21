@@ -1089,7 +1089,7 @@ export function buildDemoDataset(today: ISODate = todayISO()): Dataset {
     entity_id: music.id,
     audience: "client",
     category: "card_bank_charges",
-    question_text: `Four charges at Low Tide Coffee Roasters on the Business Card total ${formatUsd(Math.abs(coffee.reduce((s, h) => s + h.amount_cents, 0)))}. Are these business meals?`,
+    question_text: `${["No", "One", "Two", "Three", "Four", "Five", "Six"][coffee.length] ?? coffee.length} charges at Low Tide Coffee Roasters on the Business Card total ${formatUsd(Math.abs(coffee.reduce((s, h) => s + h.amount_cents, 0)))}. Are these business meals?`,
     hold_item_ids: coffee.map((h) => h.id),
     amount_cents: coffee.reduce((s, h) => s + h.amount_cents, 0),
     period: P,
